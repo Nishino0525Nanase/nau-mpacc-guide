@@ -14,6 +14,15 @@
   const reviewImageState = {items:[], index:0, mode:'fit', trigger:null, priorOverflow:''};
   const state = { data: null, view: 'mentors', query: '', direction: '', savedOnly: false, reviewCoverage: '', mentorScope: 'useful', outcomeQuery: '', outcomeDegree: 'MPAcc', outcomeRelationship: '', outcomeType: '', outcomeFirm: '', internGroup: '', internCity: '', internStatus: 'current', postQuery: '', postTopic: '', postCategory: '', postLimit: 20, chapter: 'life-01', studentPhase: '', saved: {}, compareIds: [], dialogType: '', contactMentorId: '', contactMode: 'outline', contactEdits: {}, postCodes: {}, lastFocus: null, lastFocusId: null };
   const icons = {
+    comments: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16q2 0 2 2v10q0 2-2 2H9l-6 4V6q0-2 1-2ZM8 9h9m-9 4h6"/></svg>',
+    alias: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h15v18H5q-2 0-2-2V5q0-2 2-2Zm2 0v18M11 9h5m-5 4h3"/></svg>',
+    mail: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM3 7l9 7 9-7"/></svg>',
+    grid: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>',
+    list: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12"/></svg>',
+    arrow: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>',
+    compare: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h5v16H4q-1 0-1-1V5q0-1 1-1Zm11 0h5q1 0 1 1v14q0 1-1 1h-5V4ZM12 2v2m0 4v2m0 4v2m0 4v2"/></svg>',
+    filter: '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5v4h4V5ZM13 15v4h4v-4Z"/></svg>',
+
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10.6" cy="10.6" r="6.8"/><path d="m16 16 5 5"/></svg>',
     bookmark: '<svg viewBox="0 0 18 22" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 2h12v18l-6-4-6 4z"/></svg>'
   };
@@ -83,6 +92,8 @@
     if (link) link.hidden = true;
     if (fallback) fallback.hidden = false;
   }, true);
+  const directionTopics = {G1:'智能财务', G2:'管理会计', G3:'资本市场', G4:'政府会计', G5:'注会审计', G6:'大数据审计'};
+  let mentorLayout = 'cards';
   const directionName = id => state.data.directions.find(d => d.id === id)?.label || id;
   const shortDirection = id => ({ G1: '智能会计与智能财务', G2: '管理会计与内部控制', G3: '资本市场与财务管理', G4: '政府会计与国家治理', G5: '注会审计与财会监督', G6: '大数据审计与会计智能化' }[id] || directionName(id));
   const isSaved = id => Object.prototype.hasOwnProperty.call(state.saved, id);
@@ -153,7 +164,7 @@
 
   function compareButton(mentor) {
     const selected = compared(mentor.id);
-    return `<button type="button" class="compare-toggle" data-action="compare-toggle" data-id="${esc(mentor.id)}" aria-pressed="${selected}" aria-label="${selected ? '从对比中移除' : '将'}${esc(mentor.name)}${selected ? '' : '加入对比'}">${selected ? '已选对比' : '加入对比'}</button>`;
+    return `<button type="button" class="compare-toggle" data-action="compare-toggle" data-id="${esc(mentor.id)}" aria-pressed="${selected}" aria-label="${selected ? '从对比中移除' : '将'}${esc(mentor.name)}${selected ? '' : '加入对比'}">${icons.compare}<span>${selected ? '已选对比' : '加入对比'}</span></button>`;
   }
 
   function renderCompareBar() {
@@ -171,7 +182,7 @@
       const selected = compared(mentor.id);
       button.setAttribute('aria-pressed', String(selected));
       button.setAttribute('aria-label', selected ? `从对比中移除${mentor.name}` : `将${mentor.name}加入对比`);
-      button.textContent = selected ? '已选对比' : '加入对比';
+      button.innerHTML = `${icons.compare}<span>${selected ? '已选对比' : '加入对比'}</span>`;
     });
   }
 
@@ -288,7 +299,7 @@
   function mentorAliasLookupHtml() {
     const records = mentorAliasRecords();
     if (!records.length) return '';
-    return `<details class="mentor-alias-lookup"><summary>缩写对照 <span>${records.length} 项</span></summary><p class="alias-scope-note">姓名对照与评价身份分开看：课程、转述和指导亲历均按原文标注。</p><div class="mentor-alias-table-wrap"><table class="mentor-alias-table"><thead><tr><th scope="col">缩写／写法</th><th scope="col">对应老师</th><th scope="col">原帖</th></tr></thead><tbody>${records.map(item => `<tr><th scope="row">${esc(item.alias)}</th><td><div class="alias-name-links">${aliasNameButtons(item)}${aliasIsAmbiguous(item) ? `<span class="alias-ambiguous">${item.mentorIds.length > 1 ? '多位候选' : '称呼候选，未确认'}</span>` : ''}</div>${item.basis ? `<small>${esc(item.basis)}</small>` : ''}</td><td>${aliasSources(item) || '<span class="record-empty">—</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
+    return `<details class="mentor-alias-lookup"><summary>${icons.alias}缩写对照 <span>${records.length} 项</span></summary><p class="alias-scope-note">姓名对照与评价身份分开看：课程、转述和指导亲历均按原文标注。</p><div class="mentor-alias-table-wrap"><table class="mentor-alias-table"><thead><tr><th scope="col">缩写／写法</th><th scope="col">对应老师</th><th scope="col">原帖</th></tr></thead><tbody>${records.map(item => `<tr><th scope="row">${esc(item.alias)}</th><td><div class="alias-name-links">${aliasNameButtons(item)}${aliasIsAmbiguous(item) ? `<span class="alias-ambiguous">${item.mentorIds.length > 1 ? '多位候选' : '称呼候选，未确认'}</span>` : ''}</div>${item.basis ? `<small>${esc(item.basis)}</small>` : ''}</td><td>${aliasSources(item) || '<span class="record-empty">—</span>'}</td></tr>`).join('')}</tbody></table></div></details>`;
   }
 
   function mentorAliasDetail(mentor) {
@@ -324,8 +335,8 @@
 
   function reviewFilterHtml() {
     if (!state.data.mentors.some(m => m.studentReviews)) return '';
-    const options = [['','全部评价覆盖'],['strong_avoid','有明确劝退评论'],['strong_recommend','有明确推荐评论'],['has_records','有可归属记录'],['mpacc_guidance','明确MPAcc指导亲历'],['other_guidance','其他指导经历'],['course_only','课程接触或二手线索'],['weak_mentions','笼统提名／弱线索'],['not_found','暂无可归属评价']];
-    return `<div class="review-filter"><label for="review-coverage">按学生评价筛选</label><select id="review-coverage">${options.map(([value,label]) => `<option value="${value}"${state.reviewCoverage === value ? ' selected' : ''}>${label}</option>`).join('')}</select><span>筛选的是证据类型，不是老师评分。</span></div>`;
+    const options = [['','全部评价类型'],['strong_avoid','有明确劝退评论'],['strong_recommend','有明确推荐评论'],['has_records','有可归属记录'],['mpacc_guidance','明确MPAcc指导亲历'],['other_guidance','其他指导经历'],['course_only','课程接触或二手线索'],['weak_mentions','笼统提名／弱线索'],['not_found','暂无可归属评价']];
+    return `<div class="review-filter"><label for="review-coverage">按学生评价筛选</label>${icons.filter}<select id="review-coverage">${options.map(([value,label]) => `<option value="${value}"${state.reviewCoverage === value ? ' selected' : ''}>${label}</option>`).join('')}</select><span>筛选的是证据类型，不是老师评分。</span></div>`;
   }
 
   function supportedReviewPoints(mentor, key) {
@@ -432,7 +443,7 @@
       if (!members.some(member => member.mentor.id === mentor.id)) members.push(entry);
     }
     panel.hidden = !entries.length;
-    panel.innerHTML = entries.length ? `<summary>选导评论重点 <span>${grouped.size} 条</span></summary>
+    panel.innerHTML = entries.length ? `<summary>${icons.comments}选导评论重点 <span>${grouped.size} 条</span></summary>
       <p class="signal-context">${grouped.size} 条评论 · ${new Set(entries.map(entry => entry.mentor.id)).size} 位导师 · 同条评论合并显示。请结合评论者的接触经历阅读。</p><div class="selection-panel-grid">${[...grouped.values()].map(members => {
       const {mentor,review,signal} = members[0];
       const links = members.map(member => `<button type="button" class="text-button selection-mentor-link" data-action="mentor" data-id="${esc(member.mentor.id)}">${esc(member.mentor.name)}${member.signal.alias ? ' · ' + esc(member.signal.alias) : ''} ↗</button>`).join('');
@@ -738,7 +749,7 @@
 
   function renderOutcomes() {
     const select = (id, label, options, value) => `<div><label for="${id}">${label}</label><select id="${id}">${options.map(([key,text]) => `<option value="${esc(key)}"${key === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
-    app.innerHTML = heading('02 / STUDENT OUTCOMES', '学生毕业后去了哪里', '默认显示 MPAcc 公开个案，可切换专业。个案不代表导师就业率。') + `<div class="outcome-control-row"><div class="toolbar outcome-toolbar">${searchField('outcome-search','搜索学生、导师、学校或单位',state.outcomeQuery)}</div><div class="outcome-filters">${select('outcome-degree','专业／学位',[['','全部专业'],...Object.entries(outcomeDegreeLabels)],state.outcomeDegree)}${select('outcome-relationship','导师关系',[['','全部'],['linked','有明确导师'],['school','学校公开 · 导师未公开']],state.outcomeRelationship)}${select('outcome-type','去向类型',[['','全部去向'],...Object.entries(outcomeTypeLabels)],state.outcomeType)}${select('outcome-firm','事务所范围',[['','全部单位'],['target','四大／八大'],['big4','四大'],['domestic8','八大'],['historical_other','其他历史事务所']],state.outcomeFirm)}</div></div><details class="outcome-firm-scope"><summary>四大／八大统计范围</summary><p>四大：普华永道、德勤、安永、毕马威。八大：立信、天健、致同、容诚、天职国际、信永中和、大华、大信。瑞华历史去向单列。按本页列示范围归组，不表示官方排名；实习与仅获offer未计为就业去向。</p></details><div class="results-bar"><span id="outcome-result-count" role="status" aria-live="polite"></span><button type="button" class="text-button" data-action="reset-outcomes">清除筛选</button></div><div id="outcome-results"></div>${mentorCareerStatements()}<div id="outcome-employers"></div>${outcomeSupplements()}`;
+    app.innerHTML = heading('02 / STUDENT OUTCOMES', '学生毕业去向', '默认显示 MPAcc 公开个案，个案不代表导师就业率。') + `<div class="outcome-control-row"><div class="toolbar outcome-toolbar">${searchField('outcome-search','搜索学生、导师、学校或单位',state.outcomeQuery)}</div><div class="outcome-filters">${select('outcome-degree','专业／学位',[['','全部专业'],...Object.entries(outcomeDegreeLabels)],state.outcomeDegree)}${select('outcome-relationship','导师关系',[['','全部'],['linked','有明确导师'],['school','学校公开 · 导师未公开']],state.outcomeRelationship)}${select('outcome-type','去向类型',[['','全部去向'],...Object.entries(outcomeTypeLabels)],state.outcomeType)}${select('outcome-firm','事务所范围',[['','全部单位'],['target','四大／八大'],['big4','四大'],['domestic8','八大'],['historical_other','其他历史事务所']],state.outcomeFirm)}</div></div><details class="outcome-firm-scope"><summary>四大／八大统计范围</summary><p>四大：普华永道、德勤、安永、毕马威。八大：立信、天健、致同、容诚、天职国际、信永中和、大华、大信。瑞华历史去向单列。按本页列示范围归组，不表示官方排名；实习与仅获offer未计为就业去向。</p></details><div class="results-bar"><span id="outcome-result-count" role="status" aria-live="polite"></span><button type="button" class="text-button" data-action="reset-outcomes">清除筛选</button></div><div id="outcome-results"></div>${mentorCareerStatements()}<div id="outcome-employers"></div>${outcomeSupplements()}`;
     renderOutcomeResults();
   }
 
@@ -848,7 +859,23 @@
     const people = new Set(destinations.map(record => record.studentName)).size;
     const organizations = [...new Set(destinations.map(record => record.outcome.organization))];
     const preview = mentorReviewPreview(mentor);
-    return `<article class="mentor-card"><div class="mentor-card-head"><div><h3 class="mentor-name">${esc(mentor.name)}</h3><p class="title-line">${esc(mentor.title || '')}</p>${status}</div>${saveButton(mentor)}</div><div class="mentor-direction-cell"><div class="tags">${mentor.directions.map((id, i) => `<span class="tag${i ? ' secondary' : ''}" title="${esc(shortDirection(id))}">${esc(id)}</span>`).join('')}</div><p class="mentor-research" title="${esc(mentor.research || '')}">${esc(mentor.research || '')}</p></div><div class="mentor-feedback${preview.includes('record-empty') ? ' is-empty' : ''}">${preview}</div><div class="mentor-destination-cell${destinations.length ? '' : ' is-empty'}">${destinations.length ? `<p class="mentor-outcome-count">公开去向 <strong>${people}</strong> 人${destinations.some(record => record.degree !== 'MPAcc') ? ' · 含其他/未注明学位' : ' · MPAcc'}</p><p class="mentor-destination-preview">${organizations.slice(0,2).map(esc).join('、')}${organizations.length > 2 ? '等' : ''}</p>` : '<span class="record-empty" aria-label="暂无可核对的公开去向">—</span>'}</div><div class="mentor-card-actions"><button type="button" class="card-action" data-action="mentor" data-id="${esc(mentor.id)}"><span>评价与资料</span><span aria-hidden="true">↗</span><span class="sr-only">：${esc(mentor.name)}</span></button>${compareButton(mentor)}</div></article>`;
+    const topics = mentor.directions.map(id => `<span class="tag" title="${esc(id)} · ${esc(directionName(id))}">${esc(directionTopics[id] || id)}</span>`).join('');
+    return `<article class="mentor-card">
+      <div class="mentor-card-head">
+        <span class="name-seal" data-hue="${state.data.mentors.indexOf(mentor) % 6}" aria-hidden="true">${esc(mentor.name.slice(0,1))}</span>
+        <div class="mentor-id"><h3 class="mentor-name">${esc(mentor.name)}</h3><p class="title-line">${esc(mentor.title || '')}</p>${status}
+          <div class="tags">${topics}</div>
+        </div>
+        ${saveButton(mentor)}
+      </div>
+      <div class="mentor-direction-cell"><p class="mentor-research">${esc(mentor.research || '')}</p></div>
+      <div class="mentor-feedback${preview.includes('record-empty') ? ' is-empty' : ''}">${preview}</div>
+      <div class="mentor-destination-cell${destinations.length ? '' : ' is-empty'}">${destinations.length ? `<p class="mentor-outcome-count">公开去向 <strong>${people}</strong> 人${destinations.some(record => record.degree !== 'MPAcc') ? ' · 含其他/未注明学位' : ' · MPAcc'}</p><p class="mentor-destination-preview">${organizations.slice(0,2).map(esc).join('、')}${organizations.length > 2 ? '等' : ''}</p>` : '<span class="record-empty" aria-label="暂无可核对的公开去向">—</span>'}</div>
+      <div class="mentor-card-actions">
+        <button type="button" class="card-action" data-action="mentor" data-id="${esc(mentor.id)}"><span>评价与资料</span>${icons.arrow}<span class="sr-only">：${esc(mentor.name)}</span></button>
+        ${compareButton(mentor)}
+      </div>
+    </article>`;
   }
 
   function mentorReviewSearchTerms(mentor) {
@@ -910,6 +937,8 @@
     const bypass = mentorScopeBypassed();
     const reset = $('#clear-mentor-filters');
     if (reset) reset.hidden = !bypass && !state.direction;
+    const activeFilters = $('#mentor-filters-status');
+    if (activeFilters) activeFilters.hidden = !bypass && !state.direction;
     const scopeNote = $('#mentor-scope-note');
     if (scopeNote) scopeNote.textContent = bypass ? '已在完整名录中筛选' : '';
     $$('[data-action="mentor-scope"]').forEach(button => {
@@ -944,47 +973,55 @@
     const usefulCount = mentors.filter(mentorHasPriorityInfo).length;
     const choices = [{id:'', label:'全部方向'}, ...directions];
     const directionButtons = choices.map(({id, label}) =>
-      `<button class="filter-chip direction-chip" type="button" data-action="direction" data-id="${esc(id)}" aria-pressed="${state.direction === id}">${esc(id ? shortDirection(id) : label)}<small></small></button>`);
+      `<button class="filter-chip direction-chip" title="${esc(label)}" type="button" data-action="direction" data-id="${esc(id)}" aria-pressed="${state.direction === id}">${esc(directionTopics[id] || label)}<small></small></button>`);
     const options = choices.map(({id,label}) =>
       `<option value="${esc(id)}"${state.direction === id ? ' selected' : ''}>${esc(label)}</option>`);
     app.innerHTML = `
-      <div class="directory-title">
-        <h2>导师速查</h2>
-        <button type="button" class="contact-link" data-action="contact-prepare">联系准备 <span aria-hidden="true">↗</span></button>
-      </div>
       <section class="directory-controls" aria-label="查询导师">
-        <div class="mentor-query-row">
-          <div class="toolbar">
-            ${searchField('mentor-search', '姓名、缩写、方向、评价', state.query)}
-            <button id="saved-filter" type="button" class="save-filter" data-action="saved-only" aria-pressed="${state.savedOnly}">${icons.bookmark}我的清单</button>
+        <div class="lake-cover">
+          <p class="campus-label">南京审计大学 <span>MPAcc</span></p>
+          <div class="directory-title">
+            <h2>导师速查</h2>
+            <span>${mentors.length} 位导师 <i></i> ${directions.length} 个研究方向</span>
           </div>
-          <div class="directory-menus">
-            <label class="mobile-direction"><span class="sr-only">按研究方向筛选</span><select id="direction-menu">${options.join('')}</select></label>
-            ${reviewFilterHtml()}
+          <div class="mentor-query-row">
+            <div class="toolbar">
+              ${searchField('mentor-search', '姓名、缩写、方向或评价', state.query)}
+              <button id="saved-filter" type="button" class="save-filter" data-action="saved-only" aria-pressed="${state.savedOnly}">${icons.bookmark}我的清单</button>
+            </div>
           </div>
         </div>
-        <div class="filter-line" role="group" aria-label="按研究方向筛选">${directionButtons.join('')}</div>
+        <div class="directory-menus">
+          <div class="filter-line" role="group" aria-label="按研究方向筛选">${directionButtons.join('')}</div>
+          <label class="mobile-direction"><span class="sr-only">按研究方向筛选</span><select id="direction-menu">${options.join('')}</select></label>
+          ${reviewFilterHtml()}
+        </div>
         <div class="direction-note"${state.direction ? '' : ' hidden'}>${state.direction ? `${esc(state.direction)} · ${esc(directionName(state.direction))}，交叉归类仅供参考。` : ''}</div>
         <div class="mentor-alias-search-note" id="mentor-alias-search-note" role="status" aria-live="polite" hidden></div>
-        <div class="directory-references">
-          <details id="mentor-selection-signals" class="mentor-selection-signals" hidden></details>
-          ${mentorAliasLookupHtml()}
-        </div>
       </section>
       <div class="directory-summary">
         <div class="mentor-scope-switch" role="group" aria-label="导师显示范围">
           <button type="button" data-action="mentor-scope" data-id="useful" title="有选导评价、具体经历或公开去向">有参考资料 <strong>${usefulCount}</strong></button>
           <button type="button" data-action="mentor-scope" data-id="all">完整名录 <strong>${mentors.length}</strong></button>
         </div>
-        <div class="results-bar">
-          <span id="mentor-scope-note"></span>
-          <span id="mentor-result-count" role="status" aria-live="polite"></span>
-          <span id="mentor-result-order"></span>
-          <button type="button" id="clear-mentor-filters" class="text-button" data-action="reset-mentors" hidden>清除筛选</button>
+        <div class="directory-references">
+          <details id="mentor-selection-signals" class="mentor-selection-signals" hidden></details>
+          ${mentorAliasLookupHtml()}
+          <button type="button" class="contact-link" data-action="contact-prepare">${icons.mail}联系准备</button>
+        </div>
+        <div class="layout-choice" role="group" aria-label="导师展示方式">
+          <button type="button" data-action="mentor-layout" data-id="cards" title="卡片视图" aria-label="卡片视图" aria-pressed="${mentorLayout === 'cards'}">${icons.grid}</button>
+          <button type="button" data-action="mentor-layout" data-id="list" title="列表视图" aria-label="列表视图" aria-pressed="${mentorLayout === 'list'}">${icons.list}</button>
         </div>
       </div>
+      <div class="results-bar" id="mentor-filters-status" hidden>
+        <span id="mentor-scope-note"></span>
+        <span id="mentor-result-count" role="status" aria-live="polite"></span>
+        <span id="mentor-result-order"></span>
+        <button type="button" id="clear-mentor-filters" class="text-button" data-action="reset-mentors" hidden>清除筛选</button>
+      </div>
       <section class="mentor-tools" id="mentor-tools" aria-label="导师对比" hidden></section>
-      <div class="mentor-grid" id="mentor-results"></div>
+      <div class="mentor-grid" id="mentor-results" data-layout="${mentorLayout}"></div>
       <div class="mentor-reading-help">${reviewCoverageHtml()}${researchHighlightsHtml()}<details class="mentor-selection-notes"><summary>双选、名额与方向说明</summary><p>${esc(state.data.meta.directionNote)}</p><button type="button" class="text-button" data-action="guide" data-section="0">读懂方向与报名的关系 ↗</button></details></div><section class="goal-section" aria-labelledby="goal-title"><h3 id="goal-title">按个人目标继续了解</h3><div class="goal-grid">${state.data.targetProfiles.map(p => `<details class="goal-card"><summary>${esc(p.title.replace(/^希望/, ''))}</summary><div class="goal-content article-body">${array(p.blocks).map(blockHtml).join('') || `<p>${inline(p.summary)}</p>`}</div><div class="source-actions">${p.mentorIds.map(id => {const m = state.data.mentors.find(m => m.id === id); return m ? `<button class="text-button" type="button" data-action="mentor" data-id="${esc(id)}">${esc(m.name)} ↗</button>` : '';}).join('')}</div></details>`).join('')}</div><div class="guide-action-row"><button type="button" class="text-button" data-action="guide" data-section="3">名额、双选与备选方案 ↗</button><button type="button" class="text-button" data-action="guide" data-section="4">联系邮件准备 ↗</button></div></section>`;
     renderMentorResults();
   }
@@ -1228,7 +1265,7 @@
   function renderPosts() {
     const topics = [...new Set(publicPosts().flatMap(postTopics))];
     const cats = [...new Set(publicPosts().map(p => p.category).filter(Boolean))];
-    app.innerHTML = heading('03 / SOURCE NOTEBOOK', '建议的背后，是这些原始来源', '按主题查找校园生活、课程体验和选导参考。每条资料保留作者、日期与原始链接。', `<strong>${publicPosts().length}</strong> 条来源`) + `<div class="notice">${esc(state.data.meta.platformNote)} 社交平台原页可能需要登录，请结合来源日期和适用范围使用。</div><div class="posts-toolbar">${searchField('post-search','搜索标题、作者、来源编号或经历关键词',state.postQuery)}<div class="select-field"><label for="post-topic">内容主题</label><select id="post-topic"><option value="">全部主题</option>${topics.map(t => `<option${state.postTopic===t?' selected':''}>${esc(t)}</option>`).join('')}</select></div><div class="select-field"><label for="post-category">采用类别</label><select id="post-category"><option value="">全部类别</option>${cats.map(c => `<option${state.postCategory===c?' selected':''}>${esc(c)}</option>`).join('')}</select></div></div><div class="results-bar"><span id="post-result-count" role="status" aria-live="polite"></span><button type="button" class="text-button" data-action="reset-posts">清除筛选</button></div><div class="posts-grid" id="post-results"></div><div id="post-load-more"></div>`;
+    app.innerHTML = heading('03 / SOURCE NOTEBOOK', '原帖与访谈', '建议的背后，是这些原始来源。可按主题、作者或编号查找。', `<strong>${publicPosts().length}</strong> 条来源`) + `<div class="notice">${esc(state.data.meta.platformNote)} 社交平台原页可能需要登录，请结合来源日期和适用范围使用。</div><div class="posts-toolbar">${searchField('post-search','搜索标题、作者、来源编号或经历关键词',state.postQuery)}<div class="select-field"><label for="post-topic">内容主题</label><select id="post-topic"><option value="">全部主题</option>${topics.map(t => `<option${state.postTopic===t?' selected':''}>${esc(t)}</option>`).join('')}</select></div><div class="select-field"><label for="post-category">采用类别</label><select id="post-category"><option value="">全部类别</option>${cats.map(c => `<option${state.postCategory===c?' selected':''}>${esc(c)}</option>`).join('')}</select></div></div><div class="results-bar"><span id="post-result-count" role="status" aria-live="polite"></span><button type="button" class="text-button" data-action="reset-posts">清除筛选</button></div><div class="posts-grid" id="post-results"></div><div id="post-load-more"></div>`;
     renderPostResults();
   }
 
@@ -1263,7 +1300,7 @@
   }
 
   function renderDownloads() {
-    app.innerHTML = heading('04 / TAKE THE GUIDE WITH YOU', '下载一份，留给需要的时候', `导师评价、学生去向和学习生活按用途整理，文档内保留原始来源链接。`) + `<div class="download-grid">${state.data.downloads.map(d => `<article class="download-card"><div class="file-icon" aria-hidden="true">${esc(d.format.toUpperCase())}</div><h3>${esc(d.title)}</h3><p>${esc(d.description)}</p><a class="button" href="${esc(d.url)}" download data-download="${esc(d.id)}">下载${d.format.toLowerCase()==='docx'?' Word':' Excel'}文件 <span aria-hidden="true">↓</span></a><div class="download-meta">${esc(d.format.toUpperCase())}${d.bytes ? ` · ${Math.round(d.bytes/1024)} KB` : ''}</div></article>`).join('')}</div>${officialDownloadsHtml()}<section class="app-edition" aria-labelledby="app-edition-title"><div class="app-edition-heading"><span class="small-label">KEEP IT CLOSE</span><h3 id="app-edition-title">应用版</h3><p>将手记放到桌面或主屏幕，随时回来接着读。</p></div><div id="app-edition-cards" class="app-edition-grid"></div></section><div class="reading-notes"><h3>这份资料，怎样使用更顺手</h3><p><strong>选导之前：</strong>先看本级培养方向，再从导师名录中选出几位，逐条核对研究内容、训练方式与当年名额。联系清单可以帮助你保留第二顺位。</p><p><strong>读学生经历时：</strong>接触身份和具体过程比笼统的好评更有用。本科课程印象、朋友转述和往届MPAcc经历，分别能回答不同问题。</p><p><strong>准备入学时：</strong>先确认校区、楼栋与本级通知，再购置用品、安排实习和核对奖助；攻略中的来源编号都能回到相应公开页面。</p><p><strong>标注说明：</strong>“未公开”指本次整理未见可靠公开信息；“待核实”指身份、阶段或时效仍有缺口。两者均不等同于该事项不存在。</p></div>`;
+    app.innerHTML = heading('04 / TAKE THE GUIDE WITH YOU', '资料下载', '导师、生活和原帖资料均保留来源链接，可下载后离线查阅。') + `<div class="download-grid">${state.data.downloads.map(d => `<article class="download-card"><div class="file-icon" aria-hidden="true">${esc(d.format.toUpperCase())}</div><h3>${esc(d.title)}</h3><p>${esc(d.description)}</p><a class="button" href="${esc(d.url)}" download data-download="${esc(d.id)}">下载${d.format.toLowerCase()==='docx'?' Word':' Excel'}文件 <span aria-hidden="true">↓</span></a><div class="download-meta">${esc(d.format.toUpperCase())}${d.bytes ? ` · ${Math.round(d.bytes/1024)} KB` : ''}</div></article>`).join('')}</div>${officialDownloadsHtml()}<section class="app-edition" aria-labelledby="app-edition-title"><div class="app-edition-heading"><span class="small-label">KEEP IT CLOSE</span><h3 id="app-edition-title">应用版</h3><p>将手记放到桌面或主屏幕，随时回来接着读。</p></div><div id="app-edition-cards" class="app-edition-grid"></div></section><div class="reading-notes"><h3>这份资料，怎样使用更顺手</h3><p><strong>选导之前：</strong>先看本级培养方向，再从导师名录中选出几位，逐条核对研究内容、训练方式与当年名额。联系清单可以帮助你保留第二顺位。</p><p><strong>读学生经历时：</strong>接触身份和具体过程比笼统的好评更有用。本科课程印象、朋友转述和往届MPAcc经历，分别能回答不同问题。</p><p><strong>准备入学时：</strong>先确认校区、楼栋与本级通知，再购置用品、安排实习和核对奖助；攻略中的来源编号都能回到相应公开页面。</p><p><strong>标注说明：</strong>“未公开”指本次整理未见可靠公开信息；“待核实”指身份、阶段或时效仍有缺口。两者均不等同于该事项不存在。</p></div>`;
     window.NAUEdition?.mount(state.data.meta.appEdition);
   }
 
@@ -1551,6 +1588,11 @@
         case 'save': toggleSaved(id); break;
         case 'guide': openGuide(action.dataset.section); break;
         case 'direction': selectDirection(id); break;
+        case 'mentor-layout':
+          mentorLayout = id === 'list' ? 'list' : 'cards';
+          $('#mentor-results').dataset.layout = mentorLayout;
+          $$('[data-action="mentor-layout"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === mentorLayout)));
+          break;
         case 'mentor-scope': state.mentorScope=id==='all'?'all':'useful';renderMentorResults();break;
         case 'saved-only': state.savedOnly=!state.savedOnly;action.setAttribute('aria-pressed',String(state.savedOnly));renderMentorResults();break;
         case 'reset-mentors':

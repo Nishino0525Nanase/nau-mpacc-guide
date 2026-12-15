@@ -28,7 +28,13 @@ async function app(hash) {
   const window={location,matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>windowHandlers.set(name,fn),dispatchEvent(){},scrollTo(){},scrollY:0};
   vm.runInNewContext(script,{document,window,location,navigator:{},URL,console,CSS:{escape:x=>x},CustomEvent:class{},Event:class{},fetch:async()=>({ok:true,json:async()=>structuredClone(dataset),headers:{get:()=>null}}),localStorage:{getItem:()=>null,setItem(){}},requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){}});
   for(let i=0;i<12;i++)await Promise.resolve();
-  return {get,location,document,scrolls,search(query){
+  return {get,location,document,scrolls,layout(id){
+    const target={dataset:{action:'mentor-layout',id}};
+    handlers.get('click')({target:{closest:selector=>selector==='[data-action]'?target:null}});
+  },route(hash){
+    location.hash=hash;
+    windowHandlers.get('hashchange')();
+  },search(query){
     if (!get('#detail-dialog').open) {
       handlers.get('keydown')({key:'k',ctrlKey:true,preventDefault(){}});
     }
@@ -46,6 +52,22 @@ async function app(hash) {
     return prevented;
   }};
 }
+
+test('switching directory layouts preserves the roster and remembers the choice across tabs',async()=>{
+  const a=await app('#mentors');
+  const roster=a.get('#mentor-results').innerHTML;
+  assert.match(roster,/class="mentor-card"/);
+  assert.match(a.get('#app').innerHTML,/data-layout="cards"/);
+  a.layout('list');
+  assert.equal(a.get('#mentor-results').dataset.layout,'list');
+  assert.equal(a.get('#mentor-results').innerHTML,roster);
+  a.route('#downloads');
+  a.route('#mentors');
+  assert.match(a.get('#app').innerHTML,/data-layout="list"/);
+  a.layout('cards');
+  assert.equal(a.get('#mentor-results').dataset.layout,'cards');
+  assert.equal(a.get('#mentor-results').innerHTML,roster);
+});
 
 test('guide search prioritizes exact mentor aliases and source IDs across sections',async()=>{
   const a=await app('#downloads');

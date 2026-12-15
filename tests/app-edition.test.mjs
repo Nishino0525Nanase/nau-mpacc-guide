@@ -73,6 +73,8 @@ test('SW only intercepts the exact local GET whitelist, including owner exclusio
   await sw.lifecycle('install');
   const currentShell=[...readFileSync(new URL('index.html',root),'utf8').matchAll(/(?:src|href)="\.\/((?:app\.js|style\.css|life-images\.js)\?[^\"]+)"/g)].map(match=>match[1]);
   assert.equal(currentShell.length,3,'the current public shell must expose its three versioned assets');
+  assert.match(readFileSync(new URL('minzhi.svg',root),'utf8'),/<svg\b/);
+  assert(await sw.request('minzhi.svg'),'the directory illustration is available through the offline shell');
   for (const path of ['', 'index.html?exclude_self=1', 'index.html?exclude_self=once', 'app.js?v=edition1',...currentShell,'music.js?v=edition1','data/site-data.json?v=edition1']) assert(await sw.request(path),path);
   const count=sw.calls.length;
   for (const path of ['analytics.js','analytics-config.js','admin/','admin/index.html','video/','?admin=1','?unexpected=1','downloads/test.apk','music/private-song.mp3','media/music/sample-track.mp3','media/music/sample-track.m4a','../another-project/','https://us.i.posthog.com/i/v0/e/','https://example.com/app.js']) assert.equal(await sw.request(path),null,path);
