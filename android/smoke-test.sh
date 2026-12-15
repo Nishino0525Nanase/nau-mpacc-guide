@@ -57,7 +57,33 @@ for animation_scale in window_animation_scale transition_animation_scale animato
   timeout --kill-after=1s 5s "$ADB" shell settings put global "$animation_scale" 0
 done
 timeout --kill-after=1s 10s "$ADB" shell input keyevent 82
-timeout --kill-after=3s 60s "$ADB" install -r "${APK_PATH:?APK_PATH is required}"
+# If the repository still holds an earlier official APK, exercise in-place upgrade.
+# Verify its checksum and signer before installing anything on the ephemeral emulator.
+APK_PATH="${APK_PATH:?APK_PATH is required}"
+signer="$SDK/build-tools/35.0.0/apksigner"
+aapt="$SDK/build-tools/35.0.0/aapt"
+package_code() {
+  "$aapt" dump badging "$1" | sed -nE "s/^package: name='cn[.]nau[.]mpacc[.]guide' versionCode='([0-9]+)'.*/\1/p"
+}
+candidate_code=$(package_code "$APK_PATH")
+[[ "$candidate_code" =~ ^[0-9]+$ ]]
+if [[ "$APK_PATH" != *-test.apk ]]; then
+  for prior in dist/downloads/nau-mpacc-guide-*.apk; do
+    [[ -f "$prior" ]] || continue
+    prior_code=$(package_code "$prior")
+    [[ "$prior_code" =~ ^[0-9]+$ ]]
+    if (( prior_code < candidate_code )); then
+      (cd dist/downloads && sha256sum -c "$(basename "$prior").sha256")
+      "$signer" verify --print-certs "$prior" | grep -Fx 'Signer #1 certificate SHA-256 digest: 5ccc0ee83c6b431026e864fa1d15b962a0e4f5e948a43930eb5939aa473d5d29'
+      timeout --kill-after=3s 60s "$ADB" install "$prior"
+      break
+    fi
+  done
+fi
+timeout --kill-after=3s 60s "$ADB" install -r "$APK_PATH"
+if [[ -n "${prior_code:-}" ]] && (( prior_code < candidate_code )); then
+  printf 'PASS: installed versionCode %s then upgraded to %s\n' "$prior_code" "$candidate_code" > android/artifacts/smoke/upgrade.txt
+fi
 # Disable radios before launch so the automatic offline fallback is exercised.
 timeout --kill-after=1s 10s "$ADB" shell svc wifi disable
 timeout --kill-after=1s 10s "$ADB" shell svc data disable
@@ -227,7 +253,7 @@ if os.environ['BACK_STAGE'] == 'open':
     if close is not None and mentor:
         print('OPEN')
     else:
-        action = next((visible(n) for n in nodes if '查看资料与反馈' in label(n)
+        action = next((visible(n) for n in nodes if '评价与资料' in label(n)
                        and os.environ['EXPECTED_MENTOR'] in label(n) and visible(n)), None)
         if action:
             print('TAP', (action[0]+action[2])//2, (action[1]+action[3])//2)

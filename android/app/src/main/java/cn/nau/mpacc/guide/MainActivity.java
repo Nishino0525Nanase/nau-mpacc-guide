@@ -1,6 +1,7 @@
 package cn.nau.mpacc.guide;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
@@ -53,7 +54,7 @@ public final class MainActivity extends Activity {
     private static final String SITE_HOST = "nishino0525nanase.github.io";
     private static final String SITE_PATH = "/nau-mpacc-guide/";
     private static final String SITE = "https://" + SITE_HOST + SITE_PATH;
-    private static final String APP_VERSION = "1.0.6";
+    private static final String APP_VERSION = BuildConfig.VERSION_NAME;
     private static final String ASSET_HOST = "appassets.androidplatform.net";
     private static final String LOCAL = "https://" + ASSET_HOST + "/guide/index.html?app_version=" + APP_VERSION;
     private static final int SAVE_DOCUMENT = 40;
@@ -62,6 +63,7 @@ public final class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService files = Executors.newSingleThreadExecutor();
     private WebView web;
+    private AlertDialog imageDialog;
     private TextView status;
     private SharedPreferences preferences;
     private String pendingAsset;
@@ -247,6 +249,11 @@ public final class MainActivity extends Activity {
     }
 
     private boolean handleNavigation(Uri uri) {
+        String path = safeAssetPath(uri);
+        if (path != null && path.startsWith("guide/evidence/") && path.matches(".*\\.(png|jpe?g|webp)")) {
+            showBundledImage(path);
+            return true;
+        }
         if (isLocal(uri) && uri.getPath().endsWith(".apk")) {
             openExternal(Uri.parse(SITE + uri.getEncodedPath().substring("/guide/".length())));
             return true;
@@ -255,6 +262,36 @@ public final class MainActivity extends Activity {
         if (isGuide(uri)) return false;
         openExternal(uri);
         return true;
+    }
+    // The system browser cannot resolve the private asset host. Keep the guide's
+    // current dialog and scroll position intact while displaying the original.
+    private void showBundledImage(String path) {
+        if (imageDialog != null || isFinishing() || isDestroyed()) return;
+        Uri image = Uri.parse("https://" + ASSET_HOST + "/" + path);
+        WebView preview = new WebView(this);
+        WebSettings settings = preview.getSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(true);
+        preview.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return image.equals(request.getUrl()) ? localResponse(request) : failure(403, "Forbidden");
+            }
+        });
+        imageDialog = new AlertDialog.Builder(this).setView(preview)
+                .setPositiveButton("关闭", null).create();
+        imageDialog.setOnDismissListener(dialog -> {
+            imageDialog = null;
+            preview.destroy();
+        });
+        imageDialog.show();
+        preview.loadUrl(image.toString());
     }
     private void openExternal(Uri uri) {
         String scheme = uri.getScheme();
@@ -462,6 +499,8 @@ public final class MainActivity extends Activity {
         if (path.endsWith(".css")) return "text/css";
         if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".jpg") || path.endsWith(".jpeg")) return "image/jpeg";
+        if (path.endsWith(".webp")) return "image/webp";
         if (path.endsWith(".woff2")) return "font/woff2";
         if (path.endsWith(".webmanifest")) return "application/manifest+json";
         if (path.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -504,6 +543,8 @@ public final class MainActivity extends Activity {
             cancelAudioChooser();
             Uri uri = Uri.parse(url);
             if (isGuide(uri)) {
+                // History navigation between the two origins bypasses loadMode().
+                if (offline != isLocal(uri)) restoreAfterLoad = true;
                 offline = isLocal(uri);
                 status.setText(offline ? "雨诺手记\n内置资料 · " + APP_VERSION : "雨诺手记\n在线最新资料");
             }
@@ -532,13 +573,14 @@ public final class MainActivity extends Activity {
         }
         @Override public void onPageFinished(WebView view, String url) {
             // Ignore a late finish callback from the canceled online navigation.
+            Uri uri = Uri.parse(url);
+            if (!isGuide(uri) || !url.equals(view.getUrl()) || offline != isLocal(uri)) return;
             // Clear only the automatic fallback entry, after it actually exists.
-            if (clearHistoryAfterFallback && isLocal(Uri.parse(url)) && isGuide(Uri.parse(url))
-                    && url.equals(view.getUrl())) {
+            if (clearHistoryAfterFallback && offline) {
                 clearHistoryAfterFallback = false;
                 view.clearHistory();
             }
-            if (restoreAfterLoad && isGuide(Uri.parse(url))) {
+            if (restoreAfterLoad) {
                 restoreAfterLoad = false;
                 restoreChecklist(url);
             }
@@ -587,6 +629,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         cancelAudioChooser();
         cancelTimeout();
+        if (imageDialog != null) imageDialog.dismiss();
         web.destroy();
         files.shutdown();
         super.onDestroy();

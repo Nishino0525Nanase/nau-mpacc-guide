@@ -128,8 +128,9 @@ function installer({standalone=false,ios=false,href=base+'#downloads',storageFai
   const serviceWorker={addEventListener(){},ready:Promise.resolve(),register:(url,options)=>{registered.push([String(url),options]);return Promise.resolve({active:{postMessage(){}}});}};
   const localStorage={setItem:(key,value)=>{if(storageFails)throw new Error('storage unavailable');storage.set(key,value);},getItem:key=>storage.get(key),removeItem:key=>storage.delete(key)};
   const location=new URL(href);
-  vm.runInNewContext(readFileSync(new URL('install.js',root),'utf8'), {window:win,document:doc,navigator:{standalone:ios,onLine:true,serviceWorker},location,localStorage,URL,console});
-  return {win,ids,storage,registered,events,location,
+  const navigator={standalone:ios,onLine:true,serviceWorker};
+  vm.runInNewContext(readFileSync(new URL('install.js',root),'utf8'), {window:win,document:doc,navigator,location,localStorage,URL,console});
+  return {win,ids,storage,registered,events,location,navigator,
     mount(meta) {win.NAUEdition.mount(meta);},
     click() {return docEvents.get('click')({target:{closest:()=>ids.get('#install-app')}});},
     event(name,event={}) {events.get(name)?.(event);}
@@ -177,6 +178,50 @@ test('APK links require available=true and a real HTTP(S) APK path', () => {
   assert.match(env.ids.get('#app-edition-cards').innerHTML,/data-download="android-app"/);
   assert.match(env.ids.get('#app-edition-cards').innerHTML,/1.0 MB/);
   assert.match(env.ids.get('#app-edition-cards').innerHTML,/a{64}/);
+});
+
+test('APK download returns on reconnect but cached version details stay marked until fresh data arrives', () => {
+  const env=installer();
+  const link={}, status={};
+  env.ids.set('[data-download="android-app"]',link);
+  env.ids.set('#apk-download-status',status);
+  env.navigator.onLine=false;
+  env.event('nau:data-ready',{detail:{offlineCache:true}});
+  env.mount({android:{available:true,url:'./downloads/app.apk?v=abc',version:'1.0.6'}});
+  const html=env.ids.get('#app-edition-cards').innerHTML;
+  assert.match(html,/href="https:\/\/example\.github\.io\/nau-mpacc-guide\/downloads\/app\.apk\?v=abc"/);
+  assert.match(html,/id="apk-download-status"/);
+  assert.equal(link.hidden,true);
+  assert.equal(status.hidden,false);
+  assert.match(status.textContent,/联网/);
+  env.navigator.onLine=true;
+  env.event('online');
+  assert.equal(link.hidden,false);
+  assert.equal(status.hidden,false);
+  assert.match(status.textContent,/刷新/);
+  assert.match(env.ids.get('#edition-connection').textContent,/本机保存/);
+  env.event('nau:data-ready',{detail:{offlineCache:false}});
+  assert.equal(status.hidden,true);
+  env.navigator.onLine=false;
+  env.event('offline');
+  assert.equal(link.hidden,true);
+  env.navigator.onLine=true;
+  env.event('online');
+  assert.equal(link.hidden,false);
+  assert.equal(status.hidden,true);
+});
+
+test('malformed checksum metadata cannot break downloads or show notes for an unavailable APK', () => {
+  const env=installer();
+  const android={available:true,url:'./downloads/app.apk',sha256:['a'.repeat(64)],changes:['版本说明']};
+  env.mount({android});
+  const html=env.ids.get('#app-edition-cards').innerHTML;
+  assert.match(html,/data-download="android-app"/);
+  assert.doesNotMatch(html,/apk-checksum/);
+  for (const invalid of [{available:false},{url:'./downloads/app.txt'}]) {
+    env.mount({android:{...android,...invalid,sha256:'a'.repeat(64)}});
+    assert.doesNotMatch(env.ids.get('#app-edition-cards').innerHTML,/版本说明|apk-checksum|data-download="android-app"/);
+  }
 });
 
 test('owner exclusion works with analytics unavailable and preserves the parameter on storage failure', () => {

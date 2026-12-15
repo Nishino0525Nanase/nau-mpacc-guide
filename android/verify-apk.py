@@ -52,9 +52,24 @@ def verify_student_reviews(data):
     assert not re.search(r"(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)", serialized), "Credential material in reading data"
 
 
+def check_package_info(info, gradle):
+    code = re.search(r"(?m)^\s*versionCode\s+(\d+)\s*$", gradle).group(1)
+    version = re.search(r"(?m)^\s*versionName\s+'([\d.]+)'", gradle).group(1)
+    expected = f"package: name='cn.nau.mpacc.guide' versionCode='{code}' versionName='{version}'"
+    assert info.startswith(expected), "APK package or version differs from the Android build configuration"
+    assert "application-debuggable" not in info, "Debuggable release package"
+
+
+def check_release_signer(report):
+    expected = "5ccc0ee83c6b431026e864fa1d15b962a0e4f5e948a43930eb5939aa473d5d29"
+    certs = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]+)", report)
+    assert certs == [expected], "Release signing certificate differs from the installed edition"
+
+
 def verify_apk(apk, project):
     with ZipFile(apk) as package:
         names = set(package.namelist())
+        assert not any(name.lower().endswith((".apk", ".apk.sha256")) for name in names), "Nested installer or checksum in reading assets"
         for required in ("AndroidManifest.xml", "classes.dex", "resources.arsc"):
             assert required in names, f"Not an installable Android package: missing {required}"
         for source in sorted((project / "dist").rglob("*")):
@@ -166,5 +181,10 @@ def verify_music_playlist(data):
 
 
 if __name__ == "__main__":
-    verify_apk(Path(sys.argv[1]).resolve(), Path(__file__).resolve().parent.parent)
+    apk = Path(sys.argv[1]).resolve()
+    project = Path(__file__).resolve().parent.parent
+    if apk.parent == project / "android/artifacts" and not apk.name.endswith("-test.apk"):
+        check_package_info((apk.parent / "package-info.txt").read_text(), (project / "android/app/build.gradle").read_text())
+        check_release_signer((apk.parent / "signature.txt").read_text())
+    verify_apk(apk, project)
     print("PASS: APK structure, reading assets, 34 mentor dossiers, current internship firms and 19 music records match (installers and website audio excluded)")
