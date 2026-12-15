@@ -1,0 +1,38 @@
+name: Verify published Android 1.0.7
+on:
+  push:
+    branches: [qa/android-1.0.7-emulator]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /android/verify-release.sh
+            /android/release-interactions.py
+            /dist/downloads/nau-mpacc-guide-1.0.7.apk
+            /dist/data/site-data.json
+      - name: Check out the previous signed release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 6fa713b063381c1fdf1f39a788531887230bac11
+          path: previous
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /dist/downloads/nau-mpacc-guide-1.0.6.apk
+      - name: Install, upgrade and exercise offline WebView using Android 14
+        run: bash android/verify-release.sh
+      - name: Save UI evidence and checks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android14-release-checks
+          path: android/artifacts/smoke/
+          if-no-files-found: error
+          retention-days: 14
