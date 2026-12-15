@@ -94,6 +94,30 @@
   }, true);
   const directionTopics = {G1:'智能财务', G2:'管理会计', G3:'资本市场', G4:'政府会计', G5:'注会审计', G6:'大数据审计'};
   let mentorLayout = 'cards';
+  const reviewOptions = [['','全部评价类型'],['strong_avoid','有明确劝退评论'],['strong_recommend','有明确推荐评论'],['has_records','有可归属记录'],['mpacc_guidance','明确MPAcc指导亲历'],['other_guidance','其他指导经历'],['course_only','课程接触或二手线索'],['weak_mentions','笼统提名／弱线索'],['not_found','暂无可归属评价']];
+  // The working selection belongs to this tab. Never persist typed searches or drafts.
+  const directoryKey = 'nau-guide-directory-v1';
+  function rememberDirectory() {
+    try {
+      const {compareIds, mentorScope, direction, reviewCoverage, savedOnly} = state;
+      sessionStorage.setItem(directoryKey, JSON.stringify({compareIds, mentorScope, direction, reviewCoverage, savedOnly, mentorLayout}));
+    } catch { /* Storage can be unavailable in embedded browsers. */ }
+  }
+
+  function restoreDirectory() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(directoryKey));
+      if (!saved || typeof saved !== 'object') return;
+      const ids = new Set(state.data.mentors.map(m => m.id));
+      state.compareIds = [...new Set(array(saved.compareIds).filter(id => ids.has(id)))].slice(0, 3);
+      if (saved.mentorScope === 'all') state.mentorScope = 'all';
+      if (state.data.directions.some(d => d.id === saved.direction)) state.direction = saved.direction;
+      if (reviewOptions.some(([value]) => value === saved.reviewCoverage)) state.reviewCoverage = saved.reviewCoverage;
+      state.savedOnly = saved.savedOnly === true && Object.keys(state.saved).length > 0;
+      if (saved.mentorLayout === 'list') mentorLayout = 'list';
+    } catch { /* Ignore a damaged or expired session. */ }
+  }
+
   const directionName = id => state.data.directions.find(d => d.id === id)?.label || id;
   const shortDirection = id => ({ G1: '智能会计与智能财务', G2: '管理会计与内部控制', G3: '资本市场与财务管理', G4: '政府会计与国家治理', G5: '注会审计与财会监督', G6: '大数据审计与会计智能化' }[id] || directionName(id));
   const isSaved = id => Object.prototype.hasOwnProperty.call(state.saved, id);
@@ -193,6 +217,7 @@
     if (index < 0 && state.compareIds.length >= 3) { notify('最多同时对比三位导师，请先移除一位。'); return; }
     if (index >= 0) state.compareIds.splice(index, 1);
     else state.compareIds.push(id);
+    rememberDirectory();
     if (state.view === 'mentors') renderCompareBar();
     syncCompareButtons();
     if (state.dialogType === 'comparison') openComparison();
@@ -200,11 +225,19 @@
   }
 
   function clearCompare() {
+    const previous = state.compareIds;
     state.compareIds = [];
+    rememberDirectory();
     if (state.view === 'mentors') renderCompareBar();
     syncCompareButtons();
     if (state.dialogType === 'comparison') openComparison();
-    notify('已清空本次对比');
+    notify('已清空本次对比', () => {
+      state.compareIds = previous;
+      rememberDirectory();
+      if (state.view === 'mentors') renderCompareBar();
+      syncCompareButtons();
+      if (state.dialogType === 'comparison') openComparison();
+    });
   }
 
   function comparisonEvidence(mentor, official) {
@@ -335,7 +368,7 @@
 
   function reviewFilterHtml() {
     if (!state.data.mentors.some(m => m.studentReviews)) return '';
-    const options = [['','全部评价类型'],['strong_avoid','有明确劝退评论'],['strong_recommend','有明确推荐评论'],['has_records','有可归属记录'],['mpacc_guidance','明确MPAcc指导亲历'],['other_guidance','其他指导经历'],['course_only','课程接触或二手线索'],['weak_mentions','笼统提名／弱线索'],['not_found','暂无可归属评价']];
+    const options = reviewOptions;
     return `<div class="review-filter"><label for="review-coverage">按学生评价筛选</label>${icons.filter}<select id="review-coverage">${options.map(([value,label]) => `<option value="${value}"${state.reviewCoverage === value ? ' selected' : ''}>${label}</option>`).join('')}</select><span>筛选的是证据类型，不是老师评分。</span></div>`;
   }
 
@@ -759,6 +792,27 @@
     return `<p>${values.length ? values.map(contactHtml).join('<br>') : '当前公开联系方式未见，需核对教师主页。'}</p>${mentor.profileUrl ? external(mentor.profileUrl, '核对教师主页 ↗') : ''}`;
   }
 
+  // Jump inside the open dialog without changing the page route.
+  $('#dialog-content').addEventListener('click', event => {
+    const jump = event.target.closest('[data-compare-jump], [data-mentor-jump]');
+    if (!jump) return;
+    const sections = {reviews:'.student-review-section h3', outcomes:'.mentor-outcome-section h3', profile:'.mentor-outcome-section + .dialog-section h3'};
+    const heading = jump.dataset.mentorJump ? $(sections[jump.dataset.mentorJump], dialog)
+      : $$('.mentor-compare-table tbody th', dialog)[Number(jump.dataset.compareJump)];
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:'start', behavior:'instant'});
+  });
+
+  function comparisonOutcomes(mentor) {
+    const records = mentorOutcomes(mentor);
+    if (!records.length) return '<p class="compare-empty">未核到公开毕业去向。</p>';
+    const lines = items => items.map(item => outcomeLine(item, true)).join('');
+    return lines(records.slice(0, 2)) + (records.length > 2
+      ? `<details class="compare-evidence"><summary>再看 ${records.length - 2} 条去向</summary>${lines(records.slice(2))}</details>` : '');
+  }
+
   function openComparison() {
     const mentors = comparedMentors();
     if (mentors.length < 2) {
@@ -766,15 +820,35 @@
       return;
     }
     const rows = [
-      ['研究内容', m => `<p class="compare-directions">${m.directions.map(id => esc(shortDirection(id))).join(' · ')}</p><p>${inline(m.research || '研究方向未公开，需核实。')}</p>`],
-      ['公开记录与作品', m => comparisonEvidence(m, true)],
-      ['学生经历与边界', m => comparisonEvidence(m, false)],
-      ['学生毕业去向', m => mentorOutcomeSection(m, true)],
-      ['名额与联系顺位', m => `<p>${inline(m.quotaStatus || state.data.meta.quotaNote || '当年名额未公开，需核对本级双选通知并向导师确认。')}</p><p>我的联系顺位：${esc(state.saved[m.id] || '尚未加入联系清单')}</p>`],
-      ['当前公开联系', currentContact],
-      ['接着了解', m => `<div class="compare-cell-actions"><button type="button" class="text-button" data-action="mentor" data-id="${esc(m.id)}">查看${esc(m.name)}完整资料</button><button type="button" class="text-button" data-action="contact-prepare" data-id="${esc(m.id)}">联系准备：${esc(m.name)}</button></div>`]
+      ['研究', '研究内容', m => `<p class="compare-directions">${m.directions.map(id => esc(shortDirection(id))).join(' · ')}</p><p>${inline(m.research || '研究方向未公开，需核实。')}</p>`],
+      ['作品', '公开记录与作品', m => comparisonEvidence(m, true)],
+      ['评价', '学生经历与边界', m => comparisonEvidence(m, false)],
+      ['去向', '学生毕业去向', comparisonOutcomes],
+      ['名额', '名额与联系顺位', m => `<p>${inline(m.quotaStatus || state.data.meta.quotaNote || '当年名额未公开，需核对本级双选通知并向导师确认。')}</p><p>我的联系顺位：${esc(state.saved[m.id] || '尚未加入联系清单')}</p>`],
+      ['联系', '当前公开联系', currentContact],
+      ['资料', '完整资料与联系准备', m => `<div class="compare-cell-actions">
+        <button type="button" class="text-button" data-action="mentor" data-id="${esc(m.id)}" aria-label="查看${esc(m.name)}完整资料"><span>查看${esc(m.name)}</span>完整资料</button>
+        <button type="button" class="text-button" data-action="contact-prepare" data-id="${esc(m.id)}" aria-label="联系准备：${esc(m.name)}">联系准备<span>：${esc(m.name)}</span></button>
+      </div>`]
     ];
-    openDialog('选导工具 / 并排核对', `<h2 id="dialog-title">导师对比</h2><p class="dialog-content-intro">并排看研究内容、具体作品和反馈的接触身份，再决定下一步向谁了解。公开名单、获奖案例和课程体验各自保留适用范围。</p><p class="compare-scroll-note">表格可横向滚动；点开证据可看身份、限制与原始来源。</p><div class="mentor-compare-scroll" role="region" aria-label="导师并排对比表" tabindex="0"><table class="mentor-compare-table"><thead><tr><th scope="col">核对项目</th>${mentors.map(m => `<th scope="col"><strong>${esc(m.name)}</strong><small>${esc(m.title || '职称未公开')}</small><button type="button" class="text-button" data-action="compare-toggle" data-id="${esc(m.id)}" aria-label="从对比中移除${esc(m.name)}">移出对比</button></th>`).join('')}</tr></thead><tbody>${rows.map(([title, html]) => `<tr><th scope="row">${esc(title)}</th>${mentors.map(m => `<td>${html(m)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="source-actions"><button type="button" class="button secondary" data-action="compare-close">返回列表调整</button><button type="button" class="text-button" data-action="compare-clear">清空本次对比</button></div>`, 'comparison');
+    openDialog(`选导工具 / 已选 ${mentors.length} 位导师`, `<h2 id="dialog-title">导师对比</h2>
+      <p class="dialog-content-intro">展开记录可核对学生身份、适用范围和原始来源。课程体验和获奖案例不能代表日常指导情况。</p>
+      <nav class="comparison-index" aria-label="跳到对比项目">${rows.map(([label, title], i) =>
+        `<button type="button" data-compare-jump="${i}" aria-label="${label} · ${title}">${label}</button>`).join('')}</nav>
+      <div class="mentor-compare-scroll" role="region" aria-label="导师对比表" tabindex="0">
+        <table class="mentor-compare-table">
+          <thead><tr><th scope="col">核对项目</th>${mentors.map(m => `<th scope="col">
+            <strong>${esc(m.name)}</strong><small>${esc(m.title || '职称未公开')}</small>
+            <button type="button" class="text-button" data-action="compare-toggle" data-id="${esc(m.id)}" aria-label="从对比中移除${esc(m.name)}">移出对比</button>
+          </th>`).join('')}</tr></thead>
+          <tbody>${rows.map(([, title, html]) => `<tr><th scope="row">${esc(title)}</th>${mentors.map(m =>
+            `<td><strong class="compare-name" aria-hidden="true">${esc(m.name)}</strong><div class="compare-value">${html(m)}</div></td>`).join('')}</tr>`).join('')}</tbody>
+        </table>
+      </div>
+      <div class="source-actions comparison-footer">
+        <button type="button" class="button secondary" data-action="compare-close">返回列表调整</button>
+        <button type="button" class="text-button" data-action="compare-clear">清空本次对比</button>
+      </div>`, 'comparison');
   }
 
   function contactPreparationText(mentor, mode) {
@@ -924,6 +998,7 @@
       note.hidden = !id;
       note.textContent = id ? `${id} · ${directionName(id)}，交叉归类仅供参考。` : '';
     }
+    rememberDirectory();
     renderMentorResults();
     emit('direction_filter', {id});
   }
@@ -1032,13 +1107,22 @@
     return `<article class="evidence-card${official ? ' official' : ''}"><div class="evidence-type"><strong>${esc(item.statusLabel || labels[item.kind] || '待核实线索')}</strong><small>${esc(item.date || '时间未公开')}</small></div><div class="evidence-context">${esc(item.population || '接触身份未说明')}${item.author ? ` · ${esc(item.author)}` : ''}${item.category ? ` · ${esc(item.category)}` : ''}</div><p>${inline(item.text)}</p>${item.limitations ? `<p class="evidence-limit">适用边界：${inline(item.limitations)}</p>` : ''}${item.url ? external(item.url, '查看原始来源 ↗') : ''}</article>`;
   }
 
+  function mentorSections(mentor) {
+    return `<nav class="mentor-jumps" aria-label="导师资料导航">
+      <button type="button" data-mentor-jump="reviews">学生评价</button>
+      <button type="button" data-mentor-jump="outcomes">毕业去向</button>
+      <button type="button" data-mentor-jump="profile">公开资料</button>
+      ${compareButton(mentor)}
+    </nav>`;
+  }
+
   function openMentor(id) {
     const m = state.data.mentors.find(m => m.id === id);
     if (!m) return;
     const card = state.data.mentorCards.find(c => c.mentorId === id);
     const fields = m.profileFields?.length ? m.profileFields : (card?.profileFields || card?.fields || []);
     const official = array(m.evidence).filter(e => e.kind === 'official');
-    openDialog('导师资料 / ' + (m.hasDetailedCard ? '核心资料卡' : '补充了解名录'), `<div class="dialog-heading"><div><h2 id="dialog-title">${esc(m.name)}</h2><div class="dialog-subtitle">${esc(m.qualification || m.title)}</div></div>${saveButton(m)}</div><div class="tags">${m.directions.map((d,i) => `<span class="tag${i ? ' secondary' : ''}">${esc(d)} · ${esc(directionName(d))}</span>`).join('')}</div>${mentorSelectionSignalHtml(m)}${card?.reason || m.summary ? `<p class="dialog-content-intro">${inline(card?.reason || m.summary)}</p>` : ''}${mentorAliasDetail(m)}${studentReviewSection(m)}${mentorOutcomeSection(m)}<section class="dialog-section"><h3><span class="section-number">03</span>公开信息</h3><dl class="profile-fields">${fields.filter(f => f.label !== '姓名').map(f => `<div class="profile-row"><dt>${esc(f.label)}</dt><dd>${f.label.includes('联系') ? contactHtml(f.value) : inline(f.value)}</dd></div>`).join('')}</dl><div class="source-actions">${array(m.links).map(link => external(link.url, esc(link.label || '官方来源') + ' ↗')).join('')}</div></section>${official.length ? `<section class="dialog-section"><h3><span class="section-number">04</span>官方记录与具名个案</h3><p class="review-coverage-note">公开成果和集体教学记录单独核对，不当作学生个人口碑。</p>${official.map(renderEvidence).join('')}</section>` : ''}<div class="quota-note"><strong>名额与联系：</strong>${inline(m.quotaStatus || state.data.meta.quotaNote)}</div><div class="save-control">${saveButton(m, true)}<label for="contact-status">联系顺位</label><select id="contact-status" data-id="${esc(m.id)}"${isSaved(m.id) ? '' : ' disabled'}>${['优先联系','备选','仅了解'].map(status => `<option${state.saved[m.id] === status ? ' selected' : ''}>${status}</option>`).join('')}</select></div><div class="mentor-detail-tools">${compareButton(m)}<button type="button" class="button secondary" data-action="contact-prepare" data-id="${esc(m.id)}">联系准备：${esc(m.name)}</button></div>`);
+    openDialog('导师资料 / ' + (m.hasDetailedCard ? '核心资料卡' : '补充了解名录'), `<div class="dialog-heading"><div><h2 id="dialog-title">${esc(m.name)}</h2><div class="dialog-subtitle">${esc(m.qualification || m.title)}</div></div>${saveButton(m)}</div><div class="tags">${m.directions.map((d,i) => `<span class="tag${i ? ' secondary' : ''}">${esc(d)} · ${esc(directionName(d))}</span>`).join('')}</div>${mentorSections(m)}${mentorSelectionSignalHtml(m)}${card?.reason || m.summary ? `<p class="dialog-content-intro">${inline(card?.reason || m.summary)}</p>` : ''}${mentorAliasDetail(m)}${studentReviewSection(m)}${mentorOutcomeSection(m)}<section class="dialog-section"><h3><span class="section-number">03</span>公开信息</h3><dl class="profile-fields">${fields.filter(f => f.label !== '姓名').map(f => `<div class="profile-row"><dt>${esc(f.label)}</dt><dd>${f.label.includes('联系') ? contactHtml(f.value) : inline(f.value)}</dd></div>`).join('')}</dl><div class="source-actions">${array(m.links).map(link => external(link.url, esc(link.label || '官方来源') + ' ↗')).join('')}</div></section>${official.length ? `<section class="dialog-section"><h3><span class="section-number">04</span>官方记录与具名个案</h3><p class="review-coverage-note">公开成果和集体教学记录单独核对，不当作学生个人口碑。</p>${official.map(renderEvidence).join('')}</section>` : ''}<div class="quota-note"><strong>名额与联系：</strong>${inline(m.quotaStatus || state.data.meta.quotaNote)}</div><div class="save-control">${saveButton(m, true)}<label for="contact-status">联系顺位</label><select id="contact-status" data-id="${esc(m.id)}"${isSaved(m.id) ? '' : ' disabled'}>${['优先联系','备选','仅了解'].map(status => `<option${state.saved[m.id] === status ? ' selected' : ''}>${status}</option>`).join('')}</select></div><div class="mentor-detail-tools"><button type="button" class="button secondary" data-action="contact-prepare" data-id="${esc(m.id)}">联系准备：${esc(m.name)}</button></div>`, 'mentor');
     emit('mentor_open', {id, name:m.name});
   }
 
@@ -1286,7 +1370,7 @@
       shownScreenshots.add(item.src);
       return true;
     }), p.url || p.canonicalUrl, p.id);
-    openDialog('原帖摘记 / ' + socialCodes(p), `${returnMentor ? `<div class="review-post-return"><button type="button" class="text-button" data-action="mentor" data-id="${esc(returnMentor.id)}">← 返回${esc(returnMentor.name)}导师资料</button></div>` : ''}<div class="dialog-heading"><div><h2 id="dialog-title">${esc(p.title)}</h2><div class="dialog-subtitle">${esc(p.platform)} · ${esc(p.author || '作者未记录')} · ${esc(p.date || '日期未显示')}</div></div></div><div class="tags"><span class="tag warm">${esc(p.category)}</span><span class="tag secondary">${esc(p.topic)}</span></div><dl class="profile-fields"><div class="profile-row"><dt>接触身份</dt><dd>${esc(p.population || '未说明')}</dd></div><div class="profile-row"><dt>适用校区</dt><dd>${esc(p.campus || '未说明')}</dd></div><div class="profile-row"><dt>核实状态</dt><dd>${esc(p.verificationStatus || '见采用边界')}</dd></div>${p.promotion ? `<div class="profile-row"><dt>商业或导流线索</dt><dd>${esc(p.promotion)}</dd></div>` : ''}</dl><section class="dialog-section"><h3>内容要点</h3><p class="dialog-content-intro">${inline(p.summary || '本条只保留筛选范围，未形成可采用的具体内容。')}</p>${array(p.tips).length ? `<ul class="tip-list">${array(p.tips).map(t => `<li>${inline(t)}</li>`).join('')}</ul>` : ''}</section>${comments.length ? `<section class="dialog-section"><h3>可见评论与回复摘记</h3>${comments.map(c => postCommentHtml(c, uniqueScreenshotsHtml)).join('')}</section>` : ''}${uniqueScreenshotsHtml(postScreenshots(p))}<section class="dialog-section"><h3>适用范围</h3><div class="evidence-note">${inline(p.reviewReason || '')}${p.limitations ? `<p>${inline(p.limitations)}</p>` : ''}</div>${array(p.readingScopes).length ? `<ul class="tip-list">${array(p.readingScopes).map(scope => `<li>${inline(scope)}</li>`).join('')}</ul>` : ''}</section><div class="source-actions">${external(p.url || p.canonicalUrl, '打开原帖 ↗', 'button secondary')}</div>`);
+    openDialog('原帖摘记 / ' + socialCodes(p), `${returnMentor ? `<div class="review-post-return"><button type="button" class="text-button" data-action="mentor" data-id="${esc(returnMentor.id)}">← 返回${esc(returnMentor.name)}导师资料</button></div>` : ''}<div class="dialog-heading"><div><h2 id="dialog-title">${esc(p.title)}</h2><div class="dialog-subtitle">${esc(p.platform)} · ${esc(p.author || '作者未记录')} · ${esc(p.date || '日期未显示')}</div></div></div><div class="tags"><span class="tag warm">${esc(p.category)}</span><span class="tag secondary">${esc(p.topic)}</span></div><dl class="profile-fields"><div class="profile-row"><dt>接触身份</dt><dd>${esc(p.population || '未说明')}</dd></div><div class="profile-row"><dt>适用校区</dt><dd>${esc(p.campus || '未说明')}</dd></div><div class="profile-row"><dt>核实状态</dt><dd>${esc(p.verificationStatus || '见采用边界')}</dd></div>${p.promotion ? `<div class="profile-row"><dt>商业或导流线索</dt><dd>${esc(p.promotion)}</dd></div>` : ''}</dl><section class="dialog-section"><h3>内容要点</h3><p class="dialog-content-intro">${inline(p.summary || '本条只保留筛选范围，未形成可采用的具体内容。')}</p>${array(p.tips).length ? `<ul class="tip-list">${array(p.tips).map(t => `<li>${inline(t)}</li>`).join('')}</ul>` : ''}</section>${comments.length ? `<section class="dialog-section"><h3>可见评论与回复摘记</h3>${comments.map(c => postCommentHtml(c, uniqueScreenshotsHtml)).join('')}</section>` : ''}${uniqueScreenshotsHtml(postScreenshots(p))}<section class="dialog-section"><h3>适用范围</h3><div class="evidence-note">${inline(p.reviewReason || '')}${p.limitations ? `<p>${inline(p.limitations)}</p>` : ''}</div>${array(p.readingScopes).length ? `<ul class="tip-list">${array(p.readingScopes).map(scope => `<li>${inline(scope)}</li>`).join('')}</ul>` : ''}</section><div class="source-actions">${external(p.url || p.canonicalUrl, '打开原帖 ↗', 'button secondary')}</div>`, 'post');
     emit('post_open', {id});
   }
 
@@ -1350,48 +1434,121 @@
     input.select();
   });
 
+  // Keep the actual parent view, including open evidence, form values and scroll offsets.
+  const dialogTrail = [];
+  const parentNames = {finder:'搜索结果', comparison:'导师对比', mentor:'导师资料', outcome:'学生去向', post:'原帖', 'life-images':'图片索引'};
+  const comparisonKey = () => JSON.stringify([state.compareIds, state.saved]);
+
+  function updateDialogHeader(eyebrow, type) {
+    state.dialogType = type;
+    $('#dialog-eyebrow').textContent = type === 'mentor' && dialogTrail.length ? '导师资料' : eyebrow;
+    const back = $('#dialog-back');
+    const parent = dialogTrail.at(-1);
+    back.hidden = !parent;
+    if (parent) $('span', back).textContent = '返回' + parentNames[parent.type];
+    dismissNotice();
+  }
+
   function openDialog(eyebrow, html, type = '') {
+    const content = $('#dialog-content');
     if (!dialog.open) {
       state.lastFocus = document.activeElement;
       state.lastFocusId = state.lastFocus?.dataset?.id || null;
+    } else if (parentNames[state.dialogType] && state.dialogType !== type) {
+      // In-place changes within the contact editor and comparison never add a step.
+      if (dialogTrail.length === 6) dialogTrail.shift();
+      dialogTrail.push({
+        type:state.dialogType, eyebrow:$('#dialog-eyebrow').textContent,
+        nodes:Array.from(content.childNodes || []), top:dialog.scrollTop, focus:document.activeElement,
+        scrolls:$$('.finder-matches, .mentor-compare-scroll', content).map(el => [el, el.scrollTop, el.scrollLeft]),
+        signature:state.dialogType === 'comparison' ? comparisonKey() : ''
+      });
     }
-    state.dialogType = type;
-    $('#dialog-eyebrow').textContent = eyebrow;
-    $('#dialog-content').innerHTML = html;
+    updateDialogHeader(eyebrow, type);
+    content.innerHTML = html;
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
     document.body.style.overflow = 'hidden';
-    $('#dialog-close').focus({preventScroll:true});
+    $(dialogTrail.length ? '#dialog-back' : '#dialog-close').focus({preventScroll:true});
+  }
+
+  function dialogBack() {
+    const previous = dialogTrail.pop();
+    if (!previous) return closeDialog();
+    updateDialogHeader(previous.eyebrow, previous.type);
+    if (previous.type === 'comparison' && previous.signature !== comparisonKey()) {
+      openComparison();
+    } else {
+      $('#dialog-content').replaceChildren(...previous.nodes);
+      for (const [el, top, left] of previous.scrolls) {
+        el.scrollTop = top;
+        el.scrollLeft = left;
+      }
+    }
+    dialog.scrollTop = previous.top;
+    const focus = previous.focus?.isConnected && !previous.focus.hidden ? previous.focus : $('#dialog-close');
+    focus.focus({preventScroll:true});
   }
 
   function closeDialog() {
     closeReviewImage();
+    dialogTrail.length = 0;
+    dismissNotice();
+    if (!dialog.open) return;
     state.dialogType = '';
-    if (dialog.open) dialog.close();
+    dialog.close();
     document.body.style.overflow = '';
     if (state.lastFocus?.isConnected) state.lastFocus.focus({preventScroll:true});
     else if (state.lastFocusId) app.querySelector(`[data-action="mentor"][data-id="${CSS.escape(state.lastFocusId)}"]`)?.focus({preventScroll:true});
   }
 
-  function notify(message) {
-    const toast = $('#toast');
-    toast.textContent = message;
-    toast.classList.add('visible');
+  function dismissNotice() {
     clearTimeout(notify.timer);
-    notify.timer = setTimeout(() => toast.classList.remove('visible'), 2600);
+    if (!notify.current) return;
+    notify.current.classList.remove('visible');
+    notify.current.textContent = '';
+    notify.current = null;
+  }
+
+  function notify(message, undo) {
+    dismissNotice();
+    const toast = $(dialog.open ? '#dialog-toast' : '#toast');
+    notify.current = toast;
+    toast.textContent = message;
+    if (undo && document.createElement) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '撤销';
+      button.addEventListener('click', () => {
+        dismissNotice();
+        undo();
+      }, {once:true});
+      toast.appendChild(button);
+    }
+    toast.classList.add('visible');
+    notify.timer = setTimeout(dismissNotice, undo ? 5500 : 2200);
   }
 
   function persistSaved() {
     try { localStorage.setItem('nau-guide-contact-list-v1', JSON.stringify(state.saved)); } catch { notify('当前浏览器无法保存，清单将在本次页面内保留。'); }
   }
 
-  function toggleSaved(id) {
+  function toggleSaved(id, status = '优先联系') {
     const mentor = state.data.mentors.find(m => m.id === id);
     if (!mentor) return;
     const remove = isSaved(id);
-    if (remove) delete state.saved[id]; else state.saved[id] = '优先联系';
+    const previous = state.saved[id];
+    if (remove) delete state.saved[id]; else state.saved[id] = status;
     persistSaved();
-    if (state.view === 'mentors') renderMentorResults();
+    if (state.view === 'mentors') {
+      const trigger = document.activeElement;
+      const restoreSave = trigger?.dataset?.action === 'save' && !dialog.open;
+      renderMentorResults();
+      if (restoreSave) {
+        const button = $$('.mentor-card .save-button').find(control => control.dataset.id === id);
+        (button || $('#saved-filter')).focus({preventScroll:true});
+      }
+    }
     if (dialog.open) {
       $$(`[data-action="save"][data-id="${CSS.escape(id)}"]`, dialog).forEach(btn => {
         btn.setAttribute('aria-pressed', String(!remove));
@@ -1401,7 +1558,8 @@
       const select = $('#contact-status',dialog);
       if (select) {select.disabled=remove;select.value=state.saved[id] || '优先联系';}
     }
-    notify(remove ? `已将${mentor.name}移出清单` : `已将${mentor.name}加入联系清单`);
+    notify(remove ? `已将${mentor.name}移出清单` : `已将${mentor.name}加入联系清单`,
+      remove ? () => toggleSaved(id, previous) : null);
     emit('mentor_save', {id,saved:!remove});
   }
 
@@ -1451,7 +1609,7 @@
     renderGuideMatches();
   }
 
-  function renderGuideMatches() {
+  function renderGuideMatches(kind = '') {
     const query = $('#guide-query').value.trim();
     const target = $('#finder-body');
     if (!query) {
@@ -1472,13 +1630,20 @@
     };
     const matches = guideIndex.filter(item => words.every(word => item.text.includes(word)));
     matches.sort((a,b) => score(a) - score(b));
-    const results = matches.map(item => {
+    const counts = new Map();
+    for (const item of matches) counts.set(item.kind, (counts.get(item.kind) || 0) + 1);
+    const active = counts.has(kind) ? kind : '';
+    const filters = counts.size > 1 ? `<div class="finder-filters" role="group" aria-label="按类型筛选搜索结果">
+      ${[['', matches.length], ...counts].map(([label, count]) =>
+        `<button type="button" data-action="finder-kind" data-id="${label}" aria-pressed="${label === active}">${label || '全部'} <small>${count}</small></button>`
+      ).join('')}</div>` : '';
+    const results = matches.filter(item => !active || item.kind === active).map(item => {
       const content = `<span class="finder-kind">${item.kind}</span><span class="finder-copy"><strong>${esc(item.title)}</strong><small>${esc(item.note)}</small></span><span aria-hidden="true">↗</span>`;
       if (item.type === 'life') return `<a href="#life/${esc(item.id)}">${content}</a>`;
       if (item.type === 'downloads') return `<a href="#downloads">${content}</a>`;
       return `<button type="button" data-action="${item.type}" data-id="${esc(item.id)}">${content}</button>`;
     });
-    target.innerHTML = `<p class="finder-count" role="status">${matches.length ? `找到 ${matches.length} 条结果` : '没有找到相关内容，试试更短的关键词。'}</p>
+    target.innerHTML = `${filters}<p class="finder-count${filters ? ' sr-only' : ''}" role="status">${results.length ? `找到 ${results.length} 条结果` : '没有找到相关内容，试试更短的关键词。'}</p>
       <div class="finder-matches">${results.join('')}</div>`;
   }
 
@@ -1499,9 +1664,10 @@
     }
     if (state.dialogType !== 'finder') return;
     const input = $('#guide-query');
-    const rows = $$('#finder-body a, #finder-body button');
+    const rows = $$('.finder-jumps a, .finder-matches > *', dialog);
     if (event.target === input && event.key === 'Enter' && input.value.trim()) {
       event.preventDefault();
+      rows[0]?.focus({preventScroll:true});
       rows[0]?.click();
     } else if (['ArrowDown','ArrowUp'].includes(event.key) && (event.target === input || rows.includes(event.target))) {
       event.preventDefault();
@@ -1516,20 +1682,34 @@
     else app.innerHTML = emptyState('音乐栏目暂未载入', '请联网刷新页面后再试；其他指南内容仍可阅读。');
   }
 
+  const readingPositions = new Map();
+  let currentPage = '';
+  const pageKey = () => state.view === 'life' ? 'life/' + state.chapter : state.view;
+  if (window.history && 'scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+
   function route(scroll = true) {
     if (!state.data) return;
     const [view, id] = location.hash.replace(/^#/, '').split('/');
     const nextView = ['mentors','outcomes','life','posts','downloads','music'].includes(view) ? view : 'mentors';
+    if (currentPage) readingPositions.set(currentPage, window.scrollY);
     const keepMusic = state.view === 'music' && nextView === 'music' && window.NAUMusic?.isMounted?.();
     if (state.view === 'music' && nextView !== 'music') window.NAUMusic?.leave?.();
     state.view = nextView;
     if (state.view === 'life' && id && state.data.lifeChapters.some(c => c.id === id)) state.chapter = id;
     $$('[data-nav]').forEach(link => link.dataset.nav === state.view ? link.setAttribute('aria-current','page') : link.removeAttribute('aria-current'));
+    const previousPage = currentPage;
+    currentPage = pageKey();
     if (!keepMusic) ({mentors:renderMentors,outcomes:renderOutcomes,life:renderLife,posts:renderPosts,downloads:renderDownloads,music:renderMusic})[state.view]();
     document.title = `${{mentors:'导师导览',outcomes:'学生去向',life:'学习生活',posts:'原帖索引',downloads:'资料下载',music:'音乐小憩'}[state.view]} · 雨诺的南审手记`;
     if (scroll) {
       const target = state.view === 'life' && id ? $('#current-chapter') : app;
-      requestAnimationFrame(() => target.scrollIntoView({behavior:'instant', block:'start'}));
+      // A repeated tab tap takes the user back to its controls. Explicit chapter links start at the heading.
+      const offset = previousPage !== currentPage && !(state.view === 'life' && id)
+        ? readingPositions.get(currentPage) : undefined;
+      requestAnimationFrame(() => {
+        if (Number.isFinite(offset)) window.scrollTo({top:offset, behavior:'instant'});
+        else target.scrollIntoView({behavior:'instant', block:'start'});
+      });
     }
     emit('page_view', {chapter:state.view==='life'?state.chapter:undefined});
   }
@@ -1549,10 +1729,23 @@
       route(true);
     }
     const action = event.target.closest('[data-action]');
+    if (!action && !currentLink && !window.getSelection?.()?.toString()) {
+      const head = event.target.closest('.mentor-card-head');
+      const detail = head?.closest('.mentor-card')?.querySelector('.card-action');
+      if (detail) {
+        detail.focus({preventScroll:true});
+        openMentor(detail.dataset.id);
+        return;
+      }
+    }
     if (action) {
       const id = action.dataset.id;
       switch(action.dataset.action) {
         case 'guide-search': openGuideSearch(); break;
+        case 'finder-kind':
+          renderGuideMatches(id);
+          $('.finder-filters [aria-pressed="true"]')?.focus({preventScroll:true});
+          break;
         case 'search-outcome': openOutcomeResult(id); break;
         case 'short-letter': if (!dialog.open) action.focus({preventScroll:true}); openShortLetter(); break;
         case 'quiet-letter': openQuietLetter(); break;
@@ -1566,7 +1759,10 @@
         case 'contact-prepare': openContactPreparation(id || state.compareIds[0] || ''); break;
         case 'contact-mode': openContactPreparation(state.contactMentorId, action.dataset.mode); break;
         case 'copy-contact': copyContactPreparation(); break;
-        case 'mentor': openMentor(id); break;
+        case 'mentor':
+          if (state.dialogType === 'post' && dialogTrail.at(-1)?.type === 'mentor' && action.closest?.('.review-post-return')) dialogBack();
+          else openMentor(id);
+          break;
         case 'post': openPost(id, action.dataset.mentorId || ''); break;
         case 'review-image': if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (event.button == null || event.button === 0) && openReviewImage(action.dataset.mentorId, action.dataset.reviewId, action.dataset.index, action)) event.preventDefault(); break;
         case 'post-image': {
@@ -1590,15 +1786,17 @@
         case 'direction': selectDirection(id); break;
         case 'mentor-layout':
           mentorLayout = id === 'list' ? 'list' : 'cards';
+          rememberDirectory();
           $('#mentor-results').dataset.layout = mentorLayout;
           $$('[data-action="mentor-layout"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === mentorLayout)));
           break;
-        case 'mentor-scope': state.mentorScope=id==='all'?'all':'useful';renderMentorResults();break;
-        case 'saved-only': state.savedOnly=!state.savedOnly;action.setAttribute('aria-pressed',String(state.savedOnly));renderMentorResults();break;
+        case 'mentor-scope': state.mentorScope=id==='all'?'all':'useful';rememberDirectory();renderMentorResults();break;
+        case 'saved-only': state.savedOnly=!state.savedOnly;rememberDirectory();action.setAttribute('aria-pressed',String(state.savedOnly));renderMentorResults();break;
         case 'reset-mentors':
           state.query = state.direction = state.reviewCoverage = '';
           state.savedOnly = false;
           if (action.id !== 'clear-mentor-filters') state.mentorScope = 'all';
+          rememberDirectory();
           renderMentors();
           $('#mentor-search')?.focus({preventScroll:true});
           break;
@@ -1636,13 +1834,14 @@
       renderOutcomeResults();
     }
     else if(event.target.id==='direction-menu') selectDirection(event.target.value);
-    else if(event.target.id==='review-coverage'){state.reviewCoverage=event.target.value;renderMentorResults();}
+    else if(event.target.id==='review-coverage'){state.reviewCoverage=event.target.value;rememberDirectory();renderMentorResults();}
     else if(event.target.id==='contact-mentor'){openContactPreparation(event.target.value);$('#contact-mentor',dialog)?.focus({preventScroll:true});}
     else if(event.target.id==='mobile-chapter')location.hash='life/'+event.target.value;
     else if(event.target.id==='post-topic'){state.postTopic=event.target.value;state.postLimit=20;renderPostResults();}
     else if(event.target.id==='post-category'){state.postCategory=event.target.value;state.postLimit=20;renderPostResults();}
     else if(event.target.id==='contact-status'){state.saved[event.target.dataset.id]=event.target.value;persistSaved();if(state.view==='mentors')renderMentorResults();notify('已更新联系顺位');}
   });
+  $('#dialog-back').addEventListener('click',dialogBack);
   $('#dialog-close').addEventListener('click',closeDialog);
   reviewImageDialog?.addEventListener('cancel', event => { event.preventDefault(); closeReviewImage(); });
   reviewImageDialog?.addEventListener('keydown', event => {
@@ -1653,7 +1852,11 @@
     const rect = reviewImageDialog.getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeReviewImage();
   });
-  dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (reviewImageDialog?.open) closeReviewImage();
+    else dialogBack();
+  });
   dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeDialog();}});
   $('#back-top').addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
   let scrollQueued=false;
@@ -1677,6 +1880,7 @@
         state.postCodes[post.id]=[...new Set(codes)];
       }
       try {const saved=JSON.parse(localStorage.getItem('nau-guide-contact-list-v1')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))state.saved=Object.fromEntries(Object.entries(saved).filter(([id,status])=>data.mentors.some(m=>m.id===id)&&['优先联系','备选','仅了解'].includes(status)));}catch{}
+      restoreDirectory();
       const counts=[data.mentors.length,data.mentorCards.length,data.lifeChapters.length,publicPosts().length];
       $$('.hero-stats strong').forEach((s,i)=>s.textContent=counts[i]);
       if (Array.isArray(data.officialEvidence)) $('.panel-footnote').innerHTML = `<span class="mini-cross" aria-hidden="true">+</span>另有 ${data.officialEvidence.length} 条官方资料 · 分开核验`;

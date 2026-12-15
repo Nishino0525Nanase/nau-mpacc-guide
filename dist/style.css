@@ -878,3 +878,174 @@ body {color:var(--ink);background:var(--paper)}
   #mentor-results .mentor-card {box-shadow:none;break-inside:avoid}
   .lake-cover {background:none;padding:0}
 }
+
+/* Navigation inside a search or comparison stays in the same dialog. */
+.detail-dialog .dialog-top {gap:10px;min-height:56px;padding:7px 20px}
+#dialog-back:not([hidden]) {display:inline-flex;gap:2px;align-items:center;flex:none;color:var(--navy);font-weight:600;font-size:14px;min-height:42px;padding-inline:0 8px}
+#dialog-eyebrow {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dialog-close {width:42px;height:42px;flex:none}
+.detail-dialog:has(#dialog-back:not([hidden])) .review-post-return {display:none}
+.finder-filters {margin:12px 0;display:flex;gap:6px;flex-wrap:wrap}
+.finder-filters button {padding:5px 11px;min-height:36px;background:#f1f5fb;color:#425875;border-radius:10px;font-size:14px}
+.finder-filters [aria-pressed=true] {background:var(--navy);color:#fff}
+.finder-filters small {font-size:12px;font-variant-numeric:tabular-nums;margin-left:2px}
+.finder-matches .finder-copy strong {display:-webkit-box;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.55}
+.finder-matches .finder-copy small {margin-top:3px}
+.finder-matches:focus-within {scroll-padding:8px}
+.dialog-feedback {position:sticky;bottom:0;height:0;z-index:5;pointer-events:none}
+.dialog-feedback .toast {position:absolute;bottom:14px}
+.toast {width:max-content;max-width:calc(100% - 24px);font-size:14px;line-height:1.55;padding:11px 17px}
+.toast:has(button) {padding-block:4px;padding-right:5px}
+.toast.visible button {min-height:40px;padding:0 12px;color:#cde4ff;font-weight:600;pointer-events:auto;margin-left:5px}
+.mentor-card-head {cursor:pointer}
+.mentor-card-head:hover .mentor-name {color:var(--navy)}
+@media screen and (max-width:1000px) {
+  .directory-summary {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+  .directory-summary .directory-references {grid-column:1/-1;grid-row:1;justify-content:space-between}
+  .mentor-scope-switch {width:auto;gap:16px}
+  .layout-choice {display:flex;gap:1px;padding:2px}
+  .layout-choice button {height:34px;width:36px}
+  .layout-choice .glyph {width:18px;height:18px}
+  #mentor-results[data-layout=list] {display:flex;flex-direction:column;gap:8px}
+  #mentor-results[data-layout=list] .mentor-card {
+    flex-direction:row;align-items:center;gap:5px;padding:12px;position:relative;isolation:isolate;border-radius:13px;
+  }
+  [data-layout=list] :is(.mentor-direction-cell,.mentor-feedback,.mentor-destination-cell),
+  [data-layout=list] .mentor-card :is(.mentor-feedback,.mentor-destination-cell):not(.is-empty) {display:none}
+  [data-layout=list] .mentor-card .mentor-card-head {flex:1;gap:10px;min-width:0}
+  [data-layout=list] .name-seal {width:42px;height:42px;font-size:20px}
+  [data-layout=list] .mentor-card .mentor-id {gap:4px 7px}
+  [data-layout=list] .mentor-card .mentor-name {font-size:18px}
+  [data-layout=list] .mentor-card .tag {font-size:12px;padding:1px 5px}
+  [data-layout=list] .mentor-card .tags {gap:4px}
+  [data-layout=list] .mentor-card .save-button {position:relative;z-index:2;align-self:center;margin:0 0 0 auto;width:40px;height:42px}
+  [data-layout=list] .mentor-card .mentor-card-actions {padding:0;margin:0;border:0;flex:none;gap:0}
+  [data-layout=list] .mentor-card-actions .card-action {position:absolute;inset:0;z-index:1;background:none;justify-content:flex-end;color:var(--muted);border-radius:13px;padding-right:9px}
+  [data-layout=list] .card-action span {clip-path:inset(50%);position:absolute;height:1px;width:1px;overflow:hidden}
+  [data-layout=list] .card-action .glyph {display:none}
+  [data-layout=list] .mentor-card-actions .compare-toggle {position:relative;z-index:2;font-size:13px;padding:5px 9px;min-height:40px}
+  [data-layout=list] .compare-toggle:not([aria-pressed=true]) {background:#edf3ff;color:#244e99}
+}
+@media screen and (max-width:680px) {
+  .detail-dialog .dialog-top {padding:6px 10px;gap:7px}
+  #dialog-eyebrow {font-size:13px}
+  .finder-filters {gap:5px}
+  .finder-filters button {padding:5px 9px;font-size:13px}
+  [data-layout=list] .mentor-card-actions .compare-toggle .glyph {display:none}
+  [data-layout=list] .mentor-card-actions .compare-toggle {padding-inline:8px}
+  [data-layout=list] .mentor-card .mentor-card-head {gap:8px}
+  .mentor-scope-switch>button {gap:5px;font-size:14px}
+  .mentor-scope-switch>button strong {padding-inline:6px}
+}
+@media screen and (max-width:409px) {
+  [data-layout=list] .name-seal {display:none}
+  #mentor-results[data-layout=list] .mentor-card {padding:11px 10px 11px 14px}
+  .mentor-scope-switch {gap:12px}
+}
+@media screen and (max-width:360px) {
+  .directory-summary {column-gap:2px}
+  .mentor-scope-switch {gap:9px}
+  .mentor-scope-switch>button {gap:3px;font-size:13px}
+  .mentor-scope-switch>button strong {padding-inline:4px}
+  .layout-choice button {width:33px}
+  .toast {font-size:13px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #detail-dialog[open] {animation:show-detail .18s ease-out}
+  :is(.save-button,.compare-toggle,.layout-choice button,.finder-filters button,.card-action):active {transform:scale(.97)}
+  [data-layout=list] .card-action:active {transform:none}
+  @keyframes show-detail {from {opacity:0;transform:translateY(8px)}}
+}
+
+#dialog-back,.finder-filters button,.toast button {border:0}
+#dialog-back,.toast button {background:transparent}
+#dialog-back:focus-visible,.mentor-jumps button:focus-visible,.finder-filters button:focus-visible {outline:2px solid #285fe0;outline-offset:1px;border-radius:8px}
+.detail-dialog:has(.mentor-jumps) {scroll-padding-top:116px}
+.detail-dialog:has(.mentor-jumps) .dialog-top {height:56px;padding-block:6px}
+.mentor-jumps {position:sticky;z-index:2;top:56px;padding:5px 0;display:flex;gap:6px;align-items:center;background:white;border-bottom:1px solid var(--line);margin-block:6px 10px}
+.mentor-jumps button {color:var(--navy);border:0;border-radius:9px;background:transparent;padding:5px 10px;font-size:14px;font-weight:600;min-height:40px;white-space:nowrap}
+.mentor-jumps button:hover,.mentor-jumps .compare-toggle {background:#edf3ff}
+.mentor-jumps .compare-toggle {margin-left:auto;display:flex;gap:6px;align-items:center}
+.mentor-jumps .compare-toggle[aria-pressed=true] {background:var(--navy);color:white}
+.mentor-jumps .glyph {width:16px;height:16px}
+@media screen and (max-width:520px) {
+  .mentor-jumps {margin-inline:-10px;padding-inline:4px;gap:2px;justify-content:space-between}
+  .mentor-jumps button {padding-inline:5px;font-size:13px}
+  .mentor-jumps .compare-toggle {margin-left:0;padding-inline:7px}
+  .mentor-jumps .glyph {display:none}
+}
+@media screen and (max-width:360px) {
+  .mentor-jumps button {font-size:12px;padding-inline:3px}
+}
+
+/* A single table keeps the same records and controls when the device rotates. */
+.comparison-index,.mentor-compare-table .compare-name {display:none}
+@media screen and (max-width:820px) {
+  .detail-dialog:has(.comparison-index) {
+    --compare-top:56px;
+    --compare-nav:48px;
+    scroll-padding-top:calc(var(--compare-top) + var(--compare-nav) + 6px);
+  }
+  .detail-dialog:has(.comparison-index) .dialog-top {height:var(--compare-top);padding:6px 14px}
+  .detail-dialog:has(.comparison-index) #dialog-eyebrow {font-size:13px;letter-spacing:.4px}
+  .detail-dialog:has(.comparison-index) #dialog-close {width:42px;height:42px;flex:none}
+  .detail-dialog:has(.comparison-index) #dialog-content {padding:12px 12px 20px}
+  #dialog-content:has(.comparison-index) #dialog-title {font-size:22px;margin:0}
+  #dialog-content:has(.comparison-index) .dialog-content-intro {margin:3px 0 4px;color:#516480;font-size:13px;line-height:1.65}
+  .comparison-index {
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:sticky;top:var(--compare-top);z-index:2;
+    margin:0 -8px 8px;height:var(--compare-nav);padding:2px 0;border-bottom:1px solid var(--line);background:white;
+  }
+  .comparison-index button {border:0;padding:0;background:transparent;color:var(--teal);font-size:14px;font-weight:600;border-radius:8px}
+  .comparison-index button:is(:hover,:active,:focus-visible) {background:var(--teal-soft)}
+  .comparison-index button:focus-visible {outline-offset:-2px}
+  .mentor-compare-scroll {overflow:visible;max-height:none;border:0}
+  .mentor-compare-table,.mentor-compare-table :is(thead,tbody,tbody tr) {display:block;width:100%;min-width:0}
+  .mentor-compare-table {font-size:14px;line-height:1.7}
+  .mentor-compare-table :is(th,td) {border:0;padding:0}
+  .mentor-compare-table thead tr {display:flex;gap:6px;text-align:center}
+  .mentor-compare-table thead th:first-child {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+  .mentor-compare-table thead th {flex:1;min-width:0;position:static;border-radius:10px;background:#f2f6fd;padding:8px 2px 2px}
+  .mentor-compare-table thead strong {font:600 16px/1.5 var(--sans);color:var(--ink)}
+  .mentor-compare-table thead small {margin:0;font-size:12px;color:#50627e}
+  .mentor-compare-table thead .text-button {font-size:13px;text-decoration:none;min-height:40px;width:100%}
+  .mentor-compare-table tbody tr {margin:14px 0;border:1px solid var(--line);border-radius:12px}
+  .mentor-compare-table tbody th {
+    display:block;background:#edf3fe;color:#254880;font-size:15px;border-radius:11px 11px 0 0;padding:8px 12px;
+  }
+  .mentor-compare-table tbody th:focus-visible {outline:2px solid var(--teal);outline-offset:-2px}
+  .mentor-compare-table tbody td {display:grid;grid-template-columns:3.25em minmax(0,1fr);gap:10px;padding:11px;align-items:start}
+  .mentor-compare-table tbody td+td {border-top:1px solid var(--line)}
+  .mentor-compare-table .compare-name {
+    display:block;position:sticky;top:calc(var(--compare-top) + var(--compare-nav) + 5px);color:#304970;
+  }
+  .mentor-compare-table .compare-value {min-width:0}
+  .mentor-compare-table .compare-directions,.mentor-compare-table .compare-population {font-size:13px;color:#526684;margin-bottom:4px}
+  .mentor-compare-table :is(.compare-empty,.mentor-outcome-line p,.compare-student-reviews h4,.compare-student-reviews .review-point-list>li) {font-size:13px}
+  .mentor-compare-table :is(.mentor-outcome-line .outcome-identity,.review-coverage-badge,.review-point-list small,.student-review-record>summary>small) {font-size:12px}
+  .mentor-compare-table .compare-evidence {margin:0}
+  .mentor-compare-table .compare-evidence+.compare-evidence {border-top:1px solid var(--line)}
+  .mentor-compare-table summary {font-size:13px;min-height:40px;padding-block:8px}
+  .mentor-compare-table .compare-evidence[open] summary {margin:0}
+  .mentor-compare-table .compare-evidence .evidence-limit {font-size:12px!important}
+  .mentor-compare-table .compare-student-reviews :is(.student-review-record>summary,.student-review-record>p,.review-questions>summary,.review-questions .tip-list) {font-size:13px}
+  .mentor-compare-table .compare-student-reviews .review-entry.has-image:has(details[open]) {display:block}
+  .mentor-compare-table .selection-signal.compact {margin-bottom:8px}
+  #dialog-content .mentor-compare-table .selection-signal-avoid.compact {padding:8px;border-radius:8px}
+  .mentor-compare-table .compare-student-reviews .student-review-record :is(.student-review-meta>p,.review-attribution,.evidence-limit) {font-size:12px!important}
+  .mentor-compare-table .compare-student-reviews .review-shot-preview figcaption {font-size:11px}
+  .mentor-compare-table .student-review-record[open]+.review-shot-preview {margin-top:5px}
+  .mentor-compare-table .compare-cell-actions {display:grid;grid-template-columns:1fr 1fr;align-items:stretch;gap:6px}
+  .mentor-compare-table .compare-cell-actions .text-button {
+    min-height:42px;text-align:center;font-size:13px;text-decoration:none;background:var(--teal-soft);border-radius:8px;
+  }
+  .mentor-compare-table .compare-cell-actions .text-button span {display:none}
+  .comparison-footer {justify-content:space-between;align-items:center}
+  .comparison-footer button {font-size:14px;min-height:44px}
+}
+@media screen and (max-width:380px) {
+  .mentor-compare-table .compare-student-reviews .review-entry.has-image {display:block}
+  .mentor-compare-table .review-shot-preview {margin-top:5px}
+  .mentor-compare-table .review-shot-open {display:flex;justify-content:center}
+  .mentor-compare-table .compare-student-reviews .review-shot-media {width:62px;height:50px}
+}

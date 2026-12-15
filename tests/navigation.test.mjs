@@ -6,11 +6,13 @@ import vm from 'node:vm';
 const script=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
 const dataset=JSON.parse(readFileSync(new URL('../dist/data/site-data.json',import.meta.url),'utf8'));
 
-async function app(hash) {
+async function app(hash,sessionStorage) {
   const elements=new Map(),handlers=new Map(),windowHandlers=new Map(),scrolls=[];
   let document;
   class Element {
     constructor(selector){this.selector=selector;this.dataset={};this.style={};this.attributes={};this.isConnected=true;this.open=false;this.innerHTML='';this.value='';this.textContent='';this.classList={add(){},remove(){},contains(){return false;}};}
+    get childNodes(){return [this.innerHTML];}
+    replaceChildren(...nodes){this.innerHTML=nodes.join('');}
     querySelector(selector){return get(selector);}
     querySelectorAll(){return [];}
     addEventListener(name,fn){handlers.set(this.selector+':'+name,fn);}
@@ -25,11 +27,15 @@ async function app(hash) {
   const get=selector=>{if(!elements.has(selector))elements.set(selector,new Element(selector));return elements.get(selector);};
   document={querySelector:get,querySelectorAll:()=>[],documentElement:{style:{setProperty(){}}},body:{style:{}},activeElement:get('initial'),title:'',addEventListener:(name,fn)=>handlers.set(name,fn)};
   const location={href:'https://example.github.io/nau-mpacc-guide/'+hash,hash};
-  const window={location,matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>windowHandlers.set(name,fn),dispatchEvent(){},scrollTo(){},scrollY:0};
-  vm.runInNewContext(script,{document,window,location,navigator:{},URL,console,CSS:{escape:x=>x},CustomEvent:class{},Event:class{},fetch:async()=>({ok:true,json:async()=>structuredClone(dataset),headers:{get:()=>null}}),localStorage:{getItem:()=>null,setItem(){}},requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){}});
+  const window={location,matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>windowHandlers.set(name,fn),dispatchEvent(){},scrollTo({top}){this.scrollY=top;},scrollY:0};
+  vm.runInNewContext(script,{document,window,sessionStorage,location,navigator:{},URL,console,CSS:{escape:x=>x},CustomEvent:class{},Event:class{},fetch:async()=>({ok:true,json:async()=>structuredClone(dataset),headers:{get:()=>null}}),localStorage:{getItem:()=>null,setItem(){}},requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){}});
   for(let i=0;i<12;i++)await Promise.resolve();
-  return {get,location,document,scrolls,layout(id){
-    const target={dataset:{action:'mentor-layout',id}};
+  return {get,location,document,window,scrolls,
+  layout(id){this.click('mentor-layout',id);},
+  back(){handlers.get('#dialog-back:click')();},
+  cancel(){handlers.get('#detail-dialog:cancel')({preventDefault(){}});},
+  click(action,id){
+    const target={dataset:{action,id}};
     handlers.get('click')({target:{closest:selector=>selector==='[data-action]'?target:null}});
   },route(hash){
     location.hash=hash;
@@ -107,3 +113,88 @@ for(const [route,heading] of [['#posts','建议的背后，是这些原始来源
     assert.equal(a.scrolls.at(-1),'#main');
   });
 }
+
+test('the directory restores choices only in the same tab and skips private text',async()=>{
+  const memory=new Map();
+  const session={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};
+  const a=await app('#mentors',session);
+  a.search('do not store this query');
+  a.cancel();
+  a.click('mentor-scope','all');
+  a.click('compare-toggle','mentor-01');
+  a.click('compare-toggle','mentor-02');
+  a.layout('list');
+  assert.equal(memory.size,1);
+  assert.doesNotMatch([...memory.values()].join(''),/do not store/);
+  const b=await app('#mentors',session);
+  assert.match(b.get('#mentor-tools').innerHTML,/2 \/ 3/);
+  assert.match(b.get('#app').innerHTML,/data-layout="list"/);
+  assert.equal(b.get('#mentor-results').innerHTML.match(/class="mentor-card"/g).length,dataset.mentors.length);
+  b.click('compare-clear');
+  const c=await app('#mentors',session);
+  assert.match(c.get('#mentor-tools').innerHTML,/0 \/ 3/);
+  const fresh=await app('#mentors');
+  assert.match(fresh.get('#app').innerHTML,/data-layout="cards"/);
+});
+
+test('damaged, duplicated or stale session entries cannot break the directory',async()=>{
+  for (const bad of ['bad-json', JSON.stringify({mentorLayout:'bogus',direction:'bad',reviewCoverage:'bad',savedOnly:true})]) {
+    const page=await app('#mentors',{getItem:()=>bad});
+    assert.match(page.get('#mentor-results').innerHTML,/class="mentor-card"/);
+    assert.match(page.get('#app').innerHTML,/data-layout="cards"/);
+  }
+  const page=await app('#mentors',{getItem:()=>JSON.stringify({
+    compareIds:['removed','mentor-01','mentor-01','mentor-02','mentor-03','mentor-04']
+  }),setItem(){throw Error('not available');}});
+  assert.match(page.get('#mentor-tools').innerHTML,/3 \/ 3/);
+  assert.doesNotMatch(page.get('#mentor-tools').innerHTML,/removed|mentor-04/);
+  page.click('compare-toggle','mentor-02');
+  assert.match(page.get('#mentor-tools').innerHTML,/2 \/ 3/);
+});
+
+test('search categories keep the result set when returning from a post',async()=>{
+  const a=await app('#mentors');
+  assert.match(a.search('宿舍'),/data-action="finder-kind" data-id="原帖"/);
+  a.click('finder-kind','原帖');
+  const filtered=a.get('#finder-body').innerHTML;
+  assert.match(filtered,/data-id="原帖" aria-pressed="true"/);
+  assert.doesNotMatch(filtered,/href="#life\//);
+  a.click('post',filtered.match(/data-action="post" data-id="([^"]+)"/)[1]);
+  assert.equal(a.get('#dialog-back').hidden,false);
+  a.cancel();
+  assert.equal(a.get('#detail-dialog').open,true);
+  assert.equal(a.get('#dialog-back').hidden,true);
+  assert.match(a.get('#dialog-content').innerHTML,/class="guide-finder"/);
+  a.cancel();
+  assert.equal(a.get('#detail-dialog').open,false);
+});
+
+test('back restores comparison scroll and reflects changes made in a mentor profile',async()=>{
+  const a=await app('#mentors');
+  for (const id of ['mentor-01','mentor-02','mentor-03']) a.click('compare-toggle',id);
+  a.click('compare-open');
+  const panel=a.get('#dialog-content');
+  assert.match(panel.innerHTML,/class="comparison-index"/);
+  a.get('#detail-dialog').scrollTop=450;
+  a.click('mentor','mentor-01');
+  assert.match(panel.innerHTML,/class="mentor-jumps"/);
+  a.click('compare-toggle','mentor-01');
+  a.back();
+  assert.match(panel.innerHTML,/class="mentor-compare-table"/);
+  assert.doesNotMatch(panel.innerHTML,/data-action="compare-toggle" data-id="mentor-01"/);
+  assert.equal(a.get('#detail-dialog').scrollTop,450);
+  assert.equal(a.get('#dialog-back').hidden,true);
+});
+
+test('switching tabs resumes reading while an explicit chapter link opens at its heading',async()=>{
+  const a=await app('#mentors');
+  a.window.scrollY=2603;
+  a.route('#outcomes');
+  a.window.scrollY=314;
+  a.route('#mentors');
+  assert.equal(a.window.scrollY,2603);
+  a.route('#outcomes');
+  assert.equal(a.window.scrollY,314);
+  a.route('#life/life-03');
+  assert.equal(a.scrolls.at(-1),'#current-chapter');
+});
