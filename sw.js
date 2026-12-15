@@ -2,15 +2,15 @@
 'use strict';
 const BASE = new URL('./', self.location.href);
 const CACHE_PREFIX = `nau-guide:${BASE.pathname}:`;
-const CACHE_NAME = `${CACHE_PREFIX}1.0.45-directory-search`;
+const CACHE_NAME = `${CACHE_PREFIX}1.0.46-lakeside`;
 const DATA_PATH = 'data/site-data.json';
 const SHELL_PATHS = [
-  './', 'index.html', 'app.js', 'music.js', 'life-images.js', 'style.css', 'install.js', 'favicon.svg',
+  './', 'index.html', 'app.js', 'music.js', 'life-images.js', 'style.css', 'install.js', 'favicon.svg', 'minzhi.svg',
   'manifest.webmanifest', 'icons/app-192.png', 'icons/app-512.png'
 ];
 const SHELL = new Set(SHELL_PATHS.map(path => new URL(path, BASE).href));
 const DATA_URL = new URL(DATA_PATH, BASE).href;
-const ASSET_REVISIONS = {'app.js':'directory4', 'style.css':'directory4', 'life-images.js':'campus1'};
+const ASSET_REVISIONS = {'app.js':'lakeside1', 'style.css':'lakeside1', 'life-images.js':'campus1', 'favicon.svg':'lakeside1'};
 
 function classify(request) {
   if (request.method !== 'GET') return null;
