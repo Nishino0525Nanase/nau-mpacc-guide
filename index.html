@@ -14,11 +14,11 @@
   <link rel="apple-touch-icon" href="./icons/app-192.png">
   <link rel="icon" href="./favicon.svg?v=lakeside1" type="image/svg+xml">
   <link rel="preload" href="./data/site-data.json?v=edition1" as="fetch" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=lakeside1">
+  <link rel="stylesheet" href="./style.css?v=flow1">
   <script src="./install.js?v=edition1" defer></script>
   <script src="./music.js?v=edition1" defer></script>
   <script src="./life-images.js?v=campus1" defer></script>
-  <script src="./app.js?v=lakeside1" defer></script>
+  <script src="./app.js?v=flow1" defer></script>
   <script src="./analytics-config.js?v=round3" defer></script>
   <script src="./analytics.js?v=traffic2" defer></script>
 </head>
@@ -66,8 +66,13 @@
   <button type="button" class="back-top" id="back-top" aria-label="返回页面顶部" hidden>↑</button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="dialog-title">
-    <div class="dialog-top"><span id="dialog-eyebrow">详细资料</span><button type="button" class="icon-button" id="dialog-close" aria-label="关闭详情">×</button></div>
+    <div class="dialog-top">
+      <button type="button" id="dialog-back" hidden><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg><span>返回</span></button>
+      <span id="dialog-eyebrow">详细资料</span>
+      <button type="button" class="icon-button" id="dialog-close" aria-label="关闭详情">×</button>
+    </div>
     <div id="dialog-content"></div>
+    <div class="dialog-feedback"><div class="toast" id="dialog-toast" role="status" aria-live="polite"></div></div>
   </dialog>
   <dialog id="review-image-dialog" class="review-image-dialog" aria-labelledby="review-image-title">
     <div class="review-image-top"><h2 id="review-image-title">来源截图</h2><button type="button" class="icon-button" id="review-image-close" data-action="review-image-close" aria-label="关闭图片">×</button></div>
