@@ -59,6 +59,14 @@
             ? '当前环境未能准备离线阅读，仍可联网使用网页。可在 HTTPS 地址和支持的浏览器中重试。'
             : '先保持联网载入一次，等待离线资料准备完成。外部原帖和文件下载需要联网。';
     }
+    const apk = $('[data-download="android-app"]');
+    const apkStatus = $('#apk-download-status');
+    if (apk && apkStatus) {
+      apk.hidden = navigator.onLine === false;
+      apkStatus.hidden = !apk.hidden && !offlineCache;
+      apkStatus.textContent = apk.hidden ? '下载 Android 安装包需要联网。'
+        : offlineCache ? '安装包信息来自本机缓存，建议刷新页面确认最新版本。' : '';
+    }
     const notice = $('#offline-status');
     if (notice) {
       const offline = bundledEdition || navigator.onLine === false || offlineCache;
@@ -101,8 +109,8 @@
     }
     const androidUrl = android.available === true ? downloadUrl(android.url) : '';
     const bytes = Number.isFinite(android.bytes) && android.bytes > 0 ? ` · ${(android.bytes / 1024 / 1024).toFixed(1)} MB` : '';
-    const checksum = /^[a-f\d]{64}$/i.test(android.sha256 || '') ? `<details class="apk-checksum"><summary>核对 SHA-256</summary><code>${esc(android.sha256.toLowerCase())}</code></details>` : '';
-    target.innerHTML = `<article class="edition-card"><div class="edition-card-title"><img src="./icons/app-192.png" alt="" width="44" height="44"><div><h4>网页应用</h4><span>版本 ${esc(meta?.web?.version || '1.0.0')} · PWA</span></div></div><p>添加到主屏幕或桌面，可用独立窗口阅读同一份指南。导师、生活章节与原帖摘记支持离线阅读。</p><button class="button" id="install-app" type="button">查看安装方法</button><p id="install-status" class="edition-status" role="status" aria-live="polite"></p><p id="edition-connection" class="edition-connection" role="status" aria-live="polite"></p><details class="install-steps" id="install-steps"><summary>按设备查看安装方法</summary><ol><li><strong>Android：</strong>用 Chrome 打开此页，点右上角“更多” → “安装并创建快捷方式” → “安装”。部分版本显示“安装应用”或“添加到主屏幕”，按提示操作。</li><li><strong>iPhone / iPad：</strong>用 Safari 打开此页，点“分享” → “添加到主屏幕”；若出现“作为网页 App 打开”，保持开启，再点“添加”。</li><li><strong>电脑：</strong>用 Chrome 或 Edge 打开此页，点地址栏的安装图标；Chrome 也可在“更多” → “投放、保存和分享” → “将网页安装为应用”中操作。</li></ol><p>菜单名称会随版本变化。若应用内浏览器没有安装项，请先用 Safari、Chrome 或 Edge 打开；没有安装项时可继续使用网页。</p></details></article><article class="edition-card android-card"><div class="edition-card-title"><span class="file-icon apk-icon" aria-hidden="true">APK</span><div><h4>Android安装包</h4><span>${androidUrl ? `版本 ${esc(android.version || '待标注')}${esc(bytes)}` : '暂未提供下载'}</span></div></div><p>${androidUrl ? '内置完整指南，断网也可阅读；联网时可查看最新内容。下载后打开安装包，按系统提示安装。支持 Android 7.0 及以上，更新应用需下载新版安装包。' : '安装包准备完成后会在这里提供版本、文件大小与校验值。目前可先使用上方网页应用。'}</p>${androidUrl ? `<a class="button" href="${esc(androidUrl)}" download data-download="android-app">下载 Android 安装包 <span aria-hidden="true">↓</span></a>${checksum}` : '<span class="edition-unavailable">准备中</span>'}${changesHtml(android)}<p class="edition-footnote">应用版与网页使用同一份公开指南，原帖链接需要联网打开。</p></article>`;
+    const checksum = typeof android.sha256 === 'string' && /^[a-f\d]{64}$/i.test(android.sha256) ? `<details class="apk-checksum"><summary>核对 SHA-256</summary><code>${esc(android.sha256.toLowerCase())}</code></details>` : '';
+    target.innerHTML = `<article class="edition-card"><div class="edition-card-title"><img src="./icons/app-192.png" alt="" width="44" height="44"><div><h4>网页应用</h4><span>版本 ${esc(meta?.web?.version || '1.0.0')} · PWA</span></div></div><p>添加到主屏幕或桌面，可用独立窗口阅读同一份指南。导师、生活章节与原帖摘记支持离线阅读。</p><button class="button" id="install-app" type="button">查看安装方法</button><p id="install-status" class="edition-status" role="status" aria-live="polite"></p><p id="edition-connection" class="edition-connection" role="status" aria-live="polite"></p><details class="install-steps" id="install-steps"><summary>按设备查看安装方法</summary><ol><li><strong>Android：</strong>用 Chrome 打开此页，点右上角“更多” → “安装并创建快捷方式” → “安装”。部分版本显示“安装应用”或“添加到主屏幕”，按提示操作。</li><li><strong>iPhone / iPad：</strong>用 Safari 打开此页，点“分享” → “添加到主屏幕”；若出现“作为网页 App 打开”，保持开启，再点“添加”。</li><li><strong>电脑：</strong>用 Chrome 或 Edge 打开此页，点地址栏的安装图标；Chrome 也可在“更多” → “投放、保存和分享” → “将网页安装为应用”中操作。</li></ol><p>菜单名称会随版本变化。若应用内浏览器没有安装项，请先用 Safari、Chrome 或 Edge 打开；没有安装项时可继续使用网页。</p></details></article><article class="edition-card android-card"><div class="edition-card-title"><span class="file-icon apk-icon" aria-hidden="true">APK</span><div><h4>Android安装包</h4><span>${androidUrl ? `版本 ${esc(android.version || '待标注')}${esc(bytes)}` : '暂未提供下载'}</span></div></div><p>${androidUrl ? '内置完整指南，断网也可阅读；联网时可查看最新内容。下载后打开安装包，按系统提示安装。支持 Android 7.0 及以上，更新应用需下载新版安装包。' : '安装包准备完成后会在这里提供版本、文件大小与校验值。目前可先使用上方网页应用。'}</p>${androidUrl ? `<a class="button" href="${esc(androidUrl)}" download data-download="android-app">下载 Android 安装包 <span aria-hidden="true">↓</span></a><p id="apk-download-status" class="edition-status" role="status" hidden></p>${checksum}${changesHtml(android)}` : '<span class="edition-unavailable">准备中</span>'}<p class="edition-footnote">应用版与网页使用同一份公开指南，原帖链接需要联网打开。</p></article>`;
     renderState();
   }
 
@@ -152,7 +160,8 @@
     offlineCache = event.detail?.offlineCache === true;
     renderState();
   });
-  window.addEventListener('online', () => { offlineCache = false; renderState(); });
+  // Reconnecting does not replace data already loaded from the offline cache.
+  window.addEventListener('online', renderState);
   window.addEventListener('offline', renderState);
   window.NAUEdition = Object.freeze({mount});
 

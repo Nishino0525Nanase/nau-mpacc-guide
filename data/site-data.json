@@ -570,16 +570,20 @@
     },
     "appEdition": {
       "web": {
-        "version": "1.0.14"
+        "version": "1.0.15"
       },
       "android": {
         "available": true,
-        "url": "./downloads/nau-mpacc-guide-1.0.6.apk",
-        "version": "1.0.6",
-        "bytes": 22500394,
-        "sha256": "29c4519a3f52aea19a142b5efa823c98f54e9e47f6f4e58b324baffe4570015d",
+        "url": "./downloads/nau-mpacc-guide-1.0.7.apk",
+        "version": "1.0.7",
+        "bytes": 28717267,
+        "sha256": "31ad1fd3ead666b900382a32ff43e9babcf48bb94e47d32f58cc605714f09784",
         "label": "下载 Android 安装包",
-        "changes": []
+        "changes": [
+          "导师名录支持紧凑列表，对比时可直接跳到评价、去向或联系方式。",
+          "从导师和原帖详情返回时，保留搜索结果和阅读位置。",
+          "内置资料支持放大查看原图，修复切换在线和内置资料后联系清单不同步的问题。"
+        ]
       }
     },
     "continueResearch": {

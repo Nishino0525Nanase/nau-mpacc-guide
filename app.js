@@ -946,7 +946,7 @@
       <div class="mentor-feedback${preview.includes('record-empty') ? ' is-empty' : ''}">${preview}</div>
       <div class="mentor-destination-cell${destinations.length ? '' : ' is-empty'}">${destinations.length ? `<p class="mentor-outcome-count">公开去向 <strong>${people}</strong> 人${destinations.some(record => record.degree !== 'MPAcc') ? ' · 含其他/未注明学位' : ' · MPAcc'}</p><p class="mentor-destination-preview">${organizations.slice(0,2).map(esc).join('、')}${organizations.length > 2 ? '等' : ''}</p>` : '<span class="record-empty" aria-label="暂无可核对的公开去向">—</span>'}</div>
       <div class="mentor-card-actions">
-        <button type="button" class="card-action" data-action="mentor" data-id="${esc(mentor.id)}"><span>评价与资料</span>${icons.arrow}<span class="sr-only">：${esc(mentor.name)}</span></button>
+        <button type="button" class="card-action" data-action="mentor" data-id="${esc(mentor.id)}" aria-label="评价与资料：${esc(mentor.name)}"><span>评价与资料</span>${icons.arrow}<span class="sr-only">：${esc(mentor.name)}</span></button>
         ${compareButton(mentor)}
       </div>
     </article>`;
