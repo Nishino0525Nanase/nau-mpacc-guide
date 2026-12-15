@@ -20,7 +20,7 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const array = value => Array.isArray(value) ? value : value == null ? [] : [value];
   const textOf = value => typeof value === 'object' && value !== null ? (value.text || value.label || value.value || value.summary || JSON.stringify(value)) : String(value ?? '');
-  const normalize = value => String(value || '').toLocaleLowerCase().replace(/\s/g, '');
+  const normalize = value => String(value || '').normalize('NFKC').toLowerCase().replace(/\s/g, '');
   const emit = (action, extra = {}) => window.dispatchEvent(new CustomEvent('nau:action', { detail: { action, view: state.view, ...extra } }));
   const validUrl = value => { try { const url = new URL(value, window.location.href); return ['http:', 'https:', 'mailto:', 'tel:'].includes(url.protocol) ? url.href : ''; } catch { return ''; } };
   const external = (url, label, className = '') => { const safe = validUrl(url); return safe ? `<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer"${className ? ` class="${className}"` : ''}>${label}</a>` : label; };
@@ -136,7 +136,7 @@
   }
 
   function searchField(id, placeholder, value) {
-    return `<div class="search-field">${icons.search}<label class="sr-only" for="${id}">${esc(placeholder)}</label><input type="search" id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off"><button class="search-clear" type="button" data-action="clear-search" data-input="${id}" aria-label="清空搜索"${value ? '' : ' hidden'}>×</button></div>`;
+    return `<div class="search-field">${icons.search}<label class="sr-only" for="${id}">${esc(placeholder)}</label><input type="search" id="${id}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" enterkeyhint="search"><button class="search-clear" type="button" data-action="clear-search" data-input="${id}" aria-label="清空搜索"${value ? '' : ' hidden'}>×</button></div>`;
   }
 
   function emptyState(title, description, action = '') {
@@ -160,7 +160,8 @@
     const target = $('#mentor-tools');
     if (!target) return;
     const mentors = comparedMentors();
-    target.innerHTML = `<div class="mentor-tools-heading"><div><strong>导师对比 <span>${mentors.length} / 3</span></strong></div><div class="mentor-tools-actions"><button type="button" class="button" data-action="compare-open"${mentors.length < 2 ? ' disabled' : ''}>开始对比</button><a class="button secondary" href="#outcomes">学生去向 ↗</a><button type="button" class="button secondary" data-action="contact-prepare">联系准备</button>${mentors.length ? '<button type="button" class="text-button" data-action="compare-clear">清空对比</button>' : ''}</div></div>${mentors.length ? `<div class="compare-selection" aria-label="已选对比导师">${mentors.map(m => `<button type="button" data-action="compare-toggle" data-id="${esc(m.id)}" aria-label="从对比中移除${esc(m.name)}">${esc(m.name)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}`;
+    target.hidden = !mentors.length;
+    target.innerHTML = `<div class="mentor-tools-heading"><div><strong>导师对比 <span>${mentors.length} / 3</span></strong></div><div class="mentor-tools-actions"><button type="button" class="button" data-action="compare-open"${mentors.length < 2 ? ' disabled' : ''}>开始对比</button>${mentors.length ? '<button type="button" class="text-button" data-action="compare-clear">清空对比</button>' : ''}</div></div>${mentors.length ? `<div class="compare-selection" aria-label="已选对比导师">${mentors.map(m => `<button type="button" data-action="compare-toggle" data-id="${esc(m.id)}" aria-label="从对比中移除${esc(m.name)}">${esc(m.name)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}`;
   }
 
   function syncCompareButtons() {
@@ -181,7 +182,7 @@
     if (index < 0 && state.compareIds.length >= 3) { notify('最多同时对比三位导师，请先移除一位。'); return; }
     if (index >= 0) state.compareIds.splice(index, 1);
     else state.compareIds.push(id);
-    if (state.view === 'mentors') renderMentorResults();
+    if (state.view === 'mentors') renderCompareBar();
     syncCompareButtons();
     if (state.dialogType === 'comparison') openComparison();
     notify(index >= 0 ? `已将${mentor.name}移出对比` : `已将${mentor.name}加入对比（${state.compareIds.length}/3）`);
@@ -189,7 +190,7 @@
 
   function clearCompare() {
     state.compareIds = [];
-    if (state.view === 'mentors') renderMentorResults();
+    if (state.view === 'mentors') renderCompareBar();
     syncCompareButtons();
     if (state.dialogType === 'comparison') openComparison();
     notify('已清空本次对比');
@@ -431,7 +432,8 @@
       if (!members.some(member => member.mentor.id === mentor.id)) members.push(entry);
     }
     panel.hidden = !entries.length;
-    panel.innerHTML = entries.length ? `<div class="selection-panel-heading"><h3>选导评论重点</h3><span>${grouped.size} 条评论 · ${new Set(entries.map(entry => entry.mentor.id)).size} 位导师 · 同条评论合并显示</span></div><div class="selection-panel-grid">${[...grouped.values()].map(members => {
+    panel.innerHTML = entries.length ? `<summary>选导评论重点 <span>${grouped.size} 条</span></summary>
+      <p class="signal-context">${grouped.size} 条评论 · ${new Set(entries.map(entry => entry.mentor.id)).size} 位导师 · 同条评论合并显示。请结合评论者的接触经历阅读。</p><div class="selection-panel-grid">${[...grouped.values()].map(members => {
       const {mentor,review,signal} = members[0];
       const links = members.map(member => `<button type="button" class="text-button selection-mentor-link" data-action="mentor" data-id="${esc(member.mentor.id)}">${esc(member.mentor.name)}${member.signal.alias ? ' · ' + esc(member.signal.alias) : ''} ↗</button>`).join('');
       return `<article class="selection-panel-card ${signal.direction}"><div class="selection-panel-copy"><div class="selection-mentor-links">${links}</div>${selectionSignalHtml(review,true,members.length === 1)}</div>${reviewImageThumbnail(review,mentor.id,reviewImages(review))}</article>`;
@@ -736,7 +738,7 @@
 
   function renderOutcomes() {
     const select = (id, label, options, value) => `<div><label for="${id}">${label}</label><select id="${id}">${options.map(([key,text]) => `<option value="${esc(key)}"${key === value ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
-    app.innerHTML = heading('02 / STUDENT OUTCOMES', '学生毕业后去了哪里', '四大、八大去向优先；默认MPAcc，可切换学位。导师关系逐条核对。') + `<div class="outcome-control-row"><div class="toolbar outcome-toolbar">${searchField('outcome-search','搜索学生、导师、学校或单位',state.outcomeQuery)}</div><div class="outcome-filters">${select('outcome-degree','专业／学位',[['','全部专业'],...Object.entries(outcomeDegreeLabels)],state.outcomeDegree)}${select('outcome-relationship','导师关系',[['','全部'],['linked','有明确导师'],['school','学校公开 · 导师未公开']],state.outcomeRelationship)}${select('outcome-type','去向类型',[['','全部去向'],...Object.entries(outcomeTypeLabels)],state.outcomeType)}${select('outcome-firm','事务所范围',[['','全部单位'],['target','四大／八大'],['big4','四大'],['domestic8','八大'],['historical_other','其他历史事务所']],state.outcomeFirm)}</div></div><details class="outcome-firm-scope"><summary>四大／八大统计范围</summary><p>四大：普华永道、德勤、安永、毕马威。八大：立信、天健、致同、容诚、天职国际、信永中和、大华、大信。瑞华历史去向单列。按本页列示范围归组，不表示官方排名；实习与仅获offer未计为就业去向。</p></details><div class="results-bar"><span id="outcome-result-count" role="status" aria-live="polite"></span><span>公开个案 · 无导师就业率</span></div><div id="outcome-results"></div>${mentorCareerStatements()}<div id="outcome-employers"></div>${outcomeSupplements()}`;
+    app.innerHTML = heading('02 / STUDENT OUTCOMES', '学生毕业后去了哪里', '默认显示 MPAcc 公开个案，可切换专业。个案不代表导师就业率。') + `<div class="outcome-control-row"><div class="toolbar outcome-toolbar">${searchField('outcome-search','搜索学生、导师、学校或单位',state.outcomeQuery)}</div><div class="outcome-filters">${select('outcome-degree','专业／学位',[['','全部专业'],...Object.entries(outcomeDegreeLabels)],state.outcomeDegree)}${select('outcome-relationship','导师关系',[['','全部'],['linked','有明确导师'],['school','学校公开 · 导师未公开']],state.outcomeRelationship)}${select('outcome-type','去向类型',[['','全部去向'],...Object.entries(outcomeTypeLabels)],state.outcomeType)}${select('outcome-firm','事务所范围',[['','全部单位'],['target','四大／八大'],['big4','四大'],['domestic8','八大'],['historical_other','其他历史事务所']],state.outcomeFirm)}</div></div><details class="outcome-firm-scope"><summary>四大／八大统计范围</summary><p>四大：普华永道、德勤、安永、毕马威。八大：立信、天健、致同、容诚、天职国际、信永中和、大华、大信。瑞华历史去向单列。按本页列示范围归组，不表示官方排名；实习与仅获offer未计为就业去向。</p></details><div class="results-bar"><span id="outcome-result-count" role="status" aria-live="polite"></span><button type="button" class="text-button" data-action="reset-outcomes">清除筛选</button></div><div id="outcome-results"></div>${mentorCareerStatements()}<div id="outcome-employers"></div>${outcomeSupplements()}`;
     renderOutcomeResults();
   }
 
@@ -863,11 +865,40 @@
     });
   }
 
+  const mentorTexts = new WeakMap();
+  function mentorSearchText(mentor) {
+    if (!mentorTexts.has(mentor)) {
+      const fields = [mentor.name, mentor.research, mentor.title, mentor.summary, mentor.qualification,
+        ...mentor.directions, ...mentor.directions.map(directionName), ...array(mentor.profileFields).map(f => textOf(f.value)),
+        ...mentorOutcomes(mentor).flatMap(record => [record.studentName, record.outcome.organization, record.outcome.program]),
+        ...mentorAliasTerms(mentor), ...mentorReviewSearchTerms(mentor)];
+      mentorTexts.set(mentor, normalize(fields.join(' ')));
+    }
+    return mentorTexts.get(mentor);
+  }
+
   function filteredMentors() {
     const query = normalize(state.query);
     const exactAliases = matchingAliasRecords();
     const exactAliasIds = exactAliases.length ? new Set(exactAliases.flatMap(item => item.mentorIds)) : null;
-    return state.data.mentors.filter(m => mentorScopeMatches(m) && (!state.direction || m.directions.includes(state.direction)) && (!state.savedOnly || isSaved(m.id)) && reviewFilterMatches(m) && (!query || (exactAliasIds ? exactAliasIds.has(m.id) : normalize([m.name, m.research, m.title, m.summary, m.qualification, ...m.directions.map(directionName), ...array(m.profileFields).map(f => textOf(f.value)), ...mentorOutcomes(m).flatMap(record => [record.studentName, record.outcome.organization, record.outcome.program]), ...mentorAliasTerms(m), ...mentorReviewSearchTerms(m)].join(' ')).includes(query))));
+    return state.data.mentors.filter(mentor =>
+      mentorScopeMatches(mentor) && (!state.direction || mentor.directions.includes(state.direction)) &&
+      (!state.savedOnly || isSaved(mentor.id)) && reviewFilterMatches(mentor) &&
+      (!query || (exactAliasIds ? exactAliasIds.has(mentor.id) : mentorSearchText(mentor).includes(query))));
+  }
+
+  function selectDirection(id) {
+    state.direction = id;
+    $$('[data-action="direction"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === id)));
+    const menu = $('#direction-menu');
+    if (menu) menu.value = id;
+    const note = $('.direction-note');
+    if (note) {
+      note.hidden = !id;
+      note.textContent = id ? `${id} · ${directionName(id)}，交叉归类仅供参考。` : '';
+    }
+    renderMentorResults();
+    emit('direction_filter', {id});
   }
 
   function renderMentorResults() {
@@ -875,13 +906,20 @@
     const results = $('#mentor-results');
     if (!results) return;
     $('#mentor-result-count').innerHTML = `找到 <strong>${mentors.length}</strong> 位导师${state.savedOnly ? ' · 我的联系清单' : ''}`;
-    $('#mentor-result-order').textContent = '按官方名单原序 · 不构成排名';
+    $('#mentor-result-order').textContent = '按官方名单顺序';
+    const bypass = mentorScopeBypassed();
+    const reset = $('#clear-mentor-filters');
+    if (reset) reset.hidden = !bypass && !state.direction;
     const scopeNote = $('#mentor-scope-note');
-    if (scopeNote) scopeNote.textContent = mentorScopeBypassed() ? `${state.query ? '搜索' : state.savedOnly ? '收藏' : '评价筛选'}覆盖完整名录，其他筛选仍生效。` : state.mentorScope === 'useful' ? '优先列有明确选导态度、具体经历或公开去向的老师。' : '完整名录保留全部老师；空白表示暂无可核对资料。';
-    $$('[data-action="mentor-scope"]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.id === state.mentorScope)));
+    if (scopeNote) scopeNote.textContent = bypass ? '已在完整名录中筛选' : '';
+    $$('[data-action="mentor-scope"]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.id === (bypass ? 'all' : state.mentorScope)));
+      button.disabled = bypass && button.dataset.id === 'useful';
+    });
+    const scoped = state.data.mentors.filter(mentorScopeMatches);
     $$('[data-action="direction"]').forEach(button => {
       const count = button.querySelector('small');
-      if (count) count.textContent = state.data.mentors.filter(mentor => mentorScopeMatches(mentor) && (!button.dataset.id || mentor.directions.includes(button.dataset.id))).length;
+      if (count) count.textContent = button.dataset.id ? scoped.filter(m => m.directions.includes(button.dataset.id)).length : scoped.length;
     });
     results.innerHTML = mentors.length ? '<div class="mentor-table-head" aria-hidden="true"><span>导师</span><span>研究内容</span><span>学生评价／经历</span><span>公开学生去向</span><span>操作</span></div>' + mentors.map(mentorCard).join('') : emptyState(state.savedOnly ? '清单里暂时没有匹配的导师' : '没有找到匹配的导师', state.savedOnly ? '点击导师卡右上角的书签，将感兴趣的老师加入清单。清单仅保存在当前浏览器。' : '试试搜索姓名、预算、智能财务、公司治理等关键词，或切换方向。', '<button type="button" class="button secondary" data-action="reset-mentors">查看全部导师</button>');
     renderSelectionSignals(mentors);
@@ -902,8 +940,52 @@
   }
 
   function renderMentors() {
-    app.innerHTML = heading('01 / MENTOR DIRECTORY', '导师速查', '明确劝退与推荐优先标明；具体经历与学生去向放在同一行。', `<strong>${state.data.mentors.length}</strong> 位导师 <a class="text-button" href="#outcomes">查学生去向 ↗</a>`) +
-      `<section id="mentor-selection-signals" class="mentor-selection-signals" aria-label="选导评论重点" hidden></section><div class="mentor-scope-switch" role="group" aria-label="导师显示范围"><button type="button" data-action="mentor-scope" data-id="useful" aria-pressed="${state.mentorScope === 'useful'}">有经历、去向或明确态度 <strong>${state.data.mentors.filter(mentorHasPriorityInfo).length}</strong></button><button type="button" data-action="mentor-scope" data-id="all" aria-pressed="${state.mentorScope === 'all'}">完整名录 <strong>${state.data.mentors.length}</strong></button><span id="mentor-scope-note"></span></div><div class="mentor-query-row"><div class="toolbar">${searchField('mentor-search', '搜索姓名、缩写、研究方向或评论关键词', state.query)}<button id="saved-filter" type="button" class="save-filter" data-action="saved-only" aria-pressed="${state.savedOnly}">${icons.bookmark}我的清单</button></div>${reviewFilterHtml()}</div>${mentorAliasLookupHtml()}<div id="mentor-alias-search-note" class="mentor-alias-search-note" role="status" aria-live="polite" hidden></div><div class="filter-groups"><div class="filter-line" role="group" aria-label="按研究方向筛选"><button class="filter-chip direction-chip" type="button" data-action="direction" data-id="" aria-pressed="${!state.direction}">全部方向<small>${state.data.mentors.length}</small></button>${state.data.directions.map(d => `<button class="filter-chip direction-chip" type="button" data-action="direction" data-id="${esc(d.id)}" aria-pressed="${state.direction === d.id}">${esc(shortDirection(d.id))}<small>${state.data.mentors.filter(m => m.directions.includes(d.id)).length}</small></button>`).join('')}</div><div class="direction-note"${state.direction ? '' : ' hidden'}>${state.direction ? `${esc(state.direction)} · ${esc(directionName(state.direction))}；交叉归类不等同招生分组。` : ''}</div></div><section class="mentor-tools" id="mentor-tools" aria-label="导师对比与联系准备"></section><div class="results-bar"><span id="mentor-result-count" role="status" aria-live="polite"></span><span id="mentor-result-order"></span></div><div class="mentor-grid" id="mentor-results"></div><div class="mentor-reading-help">${reviewCoverageHtml()}${researchHighlightsHtml()}<details class="mentor-selection-notes"><summary>双选、名额与方向说明</summary><p>${esc(state.data.meta.directionNote)}</p><button type="button" class="text-button" data-action="guide" data-section="0">读懂方向与报名的关系 ↗</button></details></div><section class="goal-section" aria-labelledby="goal-title"><h3 id="goal-title">按个人目标继续了解</h3><div class="goal-grid">${state.data.targetProfiles.map(p => `<details class="goal-card"><summary>${esc(p.title.replace(/^希望/, ''))}</summary><div class="goal-content article-body">${array(p.blocks).map(blockHtml).join('') || `<p>${inline(p.summary)}</p>`}</div><div class="source-actions">${p.mentorIds.map(id => {const m = state.data.mentors.find(m => m.id === id); return m ? `<button class="text-button" type="button" data-action="mentor" data-id="${esc(id)}">${esc(m.name)} ↗</button>` : '';}).join('')}</div></details>`).join('')}</div><div class="guide-action-row"><button type="button" class="text-button" data-action="guide" data-section="3">名额、双选与备选方案 ↗</button><button type="button" class="text-button" data-action="guide" data-section="4">联系邮件准备 ↗</button></div></section>`;
+    const {mentors, directions} = state.data;
+    const usefulCount = mentors.filter(mentorHasPriorityInfo).length;
+    const choices = [{id:'', label:'全部方向'}, ...directions];
+    const directionButtons = choices.map(({id, label}) =>
+      `<button class="filter-chip direction-chip" type="button" data-action="direction" data-id="${esc(id)}" aria-pressed="${state.direction === id}">${esc(id ? shortDirection(id) : label)}<small></small></button>`);
+    const options = choices.map(({id,label}) =>
+      `<option value="${esc(id)}"${state.direction === id ? ' selected' : ''}>${esc(label)}</option>`);
+    app.innerHTML = `
+      <div class="directory-title">
+        <h2>导师速查</h2>
+        <button type="button" class="contact-link" data-action="contact-prepare">联系准备 <span aria-hidden="true">↗</span></button>
+      </div>
+      <section class="directory-controls" aria-label="查询导师">
+        <div class="mentor-query-row">
+          <div class="toolbar">
+            ${searchField('mentor-search', '姓名、缩写、方向、评价', state.query)}
+            <button id="saved-filter" type="button" class="save-filter" data-action="saved-only" aria-pressed="${state.savedOnly}">${icons.bookmark}我的清单</button>
+          </div>
+          <div class="directory-menus">
+            <label class="mobile-direction"><span class="sr-only">按研究方向筛选</span><select id="direction-menu">${options.join('')}</select></label>
+            ${reviewFilterHtml()}
+          </div>
+        </div>
+        <div class="filter-line" role="group" aria-label="按研究方向筛选">${directionButtons.join('')}</div>
+        <div class="direction-note"${state.direction ? '' : ' hidden'}>${state.direction ? `${esc(state.direction)} · ${esc(directionName(state.direction))}，交叉归类仅供参考。` : ''}</div>
+        <div class="mentor-alias-search-note" id="mentor-alias-search-note" role="status" aria-live="polite" hidden></div>
+        <div class="directory-references">
+          <details id="mentor-selection-signals" class="mentor-selection-signals" hidden></details>
+          ${mentorAliasLookupHtml()}
+        </div>
+      </section>
+      <div class="directory-summary">
+        <div class="mentor-scope-switch" role="group" aria-label="导师显示范围">
+          <button type="button" data-action="mentor-scope" data-id="useful" title="有选导评价、具体经历或公开去向">有参考资料 <strong>${usefulCount}</strong></button>
+          <button type="button" data-action="mentor-scope" data-id="all">完整名录 <strong>${mentors.length}</strong></button>
+        </div>
+        <div class="results-bar">
+          <span id="mentor-scope-note"></span>
+          <span id="mentor-result-count" role="status" aria-live="polite"></span>
+          <span id="mentor-result-order"></span>
+          <button type="button" id="clear-mentor-filters" class="text-button" data-action="reset-mentors" hidden>清除筛选</button>
+        </div>
+      </div>
+      <section class="mentor-tools" id="mentor-tools" aria-label="导师对比" hidden></section>
+      <div class="mentor-grid" id="mentor-results"></div>
+      <div class="mentor-reading-help">${reviewCoverageHtml()}${researchHighlightsHtml()}<details class="mentor-selection-notes"><summary>双选、名额与方向说明</summary><p>${esc(state.data.meta.directionNote)}</p><button type="button" class="text-button" data-action="guide" data-section="0">读懂方向与报名的关系 ↗</button></details></div><section class="goal-section" aria-labelledby="goal-title"><h3 id="goal-title">按个人目标继续了解</h3><div class="goal-grid">${state.data.targetProfiles.map(p => `<details class="goal-card"><summary>${esc(p.title.replace(/^希望/, ''))}</summary><div class="goal-content article-body">${array(p.blocks).map(blockHtml).join('') || `<p>${inline(p.summary)}</p>`}</div><div class="source-actions">${p.mentorIds.map(id => {const m = state.data.mentors.find(m => m.id === id); return m ? `<button class="text-button" type="button" data-action="mentor" data-id="${esc(id)}">${esc(m.name)} ↗</button>` : '';}).join('')}</div></details>`).join('')}</div><div class="guide-action-row"><button type="button" class="text-button" data-action="guide" data-section="3">名额、双选与备选方案 ↗</button><button type="button" class="text-button" data-action="guide" data-section="4">联系邮件准备 ↗</button></div></section>`;
     renderMentorResults();
   }
 
@@ -1113,12 +1195,16 @@
     };
   }
 
+  const postTexts = new WeakMap();
   function postSearchText(post) {
+    if (postTexts.has(post)) return postTexts.get(post);
     const comments = array(post.comments).flatMap(comment => {
       const parts = postCommentParts(comment);
       return [parts.author, parts.date, parts.body, ...parts.identity, ...parts.limits];
     });
-    return normalize([post.id,...array(post.sourceIds),post.title,post.author,post.summary,post.platform,...postTopics(post),post.category,post.population,post.campus,post.date,post.verificationStatus,post.promotion,post.reviewReason,post.limitations,...array(post.tips).map(textOf),...array(post.readingScopes).map(textOf),...(state.postCodes[post.id] || []),...comments].join(' '));
+    const result = normalize([post.id,...array(post.sourceIds),post.title,post.author,post.summary,post.platform,...postTopics(post),post.category,post.population,post.campus,post.date,post.verificationStatus,post.promotion,post.reviewReason,post.limitations,...array(post.tips).map(textOf),...array(post.readingScopes).map(textOf),...(state.postCodes[post.id] || []),...comments].join(' '));
+    postTexts.set(post, result);
+    return result;
   }
 
   function filteredPosts() {
@@ -1282,6 +1368,112 @@
     emit('mentor_save', {id,saved:!remove});
   }
 
+  // Build the cross-section index only on first use. It stays in this tab.
+  let guideIndex;
+  function chapterText(blocks) {
+    return array(blocks).map(block => {
+      if (block.type === 'screenshots') return '';
+      return [block.title, block.text, ...array(block.items).map(textOf),
+        ...array(block.rows).flat().map(textOf), block.blocks ? chapterText(block.blocks) : ''].join(' ');
+    }).join(' ');
+  }
+
+  function buildGuideIndex() {
+    const items = [];
+    function add(kind, type, id, title, note, body) {
+      items.push({kind, type, id, title, note, name:normalize(title), text:normalize([title, note, body].join(' '))});
+    }
+    for (const mentor of state.data.mentors) {
+      add('导师', 'mentor', mentor.id, mentor.name, mentor.research || mentor.title, mentorSearchText(mentor));
+    }
+    for (const chapter of state.data.lifeChapters) {
+      const title = chapter.title.replace(/^第\S+章\s*/, '');
+      const organizations = chapter.id === 'life-09' ? array(state.data.internships?.firms).map(firm => firm.name).join(' ') : '';
+      add('生活', 'life', chapter.id, title, `学习生活 · 第 ${chapter.number} 章`, chapterText(chapter.blocks) + organizations);
+    }
+    for (const record of outcomeRecords()) {
+      const title = `${record.studentName} · ${record.outcome.organization}`;
+      add('去向', 'search-outcome', record.id, title, outcomeIdentity(record), [outcomeMentorName(record),record.outcome.program].join(' '));
+    }
+    for (const post of publicPosts()) {
+      add('原帖', 'post', post.id, post.title, `${post.platform} · ${socialCodes(post)}`, postSearchText(post));
+    }
+    for (const file of state.data.downloads) {
+      add('下载', 'downloads', file.id, file.title, file.description, file.format);
+    }
+    return items;
+  }
+
+  function openGuideSearch() {
+    if (!state.data || dialog.open) return;
+    openDialog('全站搜索', `<div class="guide-finder">
+      <h2 id="dialog-title" class="sr-only">全站搜索</h2>
+      ${searchField('guide-query', '搜导师、去向、生活、原帖或资料', '')}
+      <div id="finder-body"></div></div>`, 'finder');
+    $('#guide-query').focus();
+    renderGuideMatches();
+  }
+
+  function renderGuideMatches() {
+    const query = $('#guide-query').value.trim();
+    const target = $('#finder-body');
+    if (!query) {
+      target.innerHTML = `<p class="finder-count">常用入口</p><div class="finder-jumps">
+        <a href="#life/life-03">宿舍与用品</a><a href="#life/life-09">实习资源</a>
+        <a href="#life/life-13">学费与奖助</a><a href="#life/life-11">常用电话</a>
+        <a href="#outcomes">毕业去向</a><a href="#downloads">资料下载</a></div>`;
+      return;
+    }
+    if (!guideIndex) guideIndex = buildGuideIndex();
+    const words = query.split(/\s+/).map(normalize);
+    const keyword = normalize(query);
+    const aliases = new Set(mentorAliasRecords(true).filter(a => aliasTerms(a).includes(keyword)).flatMap(a => a.mentorIds));
+    const score = item => {
+      if (item.name === keyword || (item.type === 'mentor' && aliases.has(item.id))) return 0;
+      if (item.type === 'post' && state.postCodes[item.id]?.some(code => normalize(code) === keyword)) return 0;
+      return words.every(word => item.name.includes(word)) ? 1 : 2;
+    };
+    const matches = guideIndex.filter(item => words.every(word => item.text.includes(word)));
+    matches.sort((a,b) => score(a) - score(b));
+    const results = matches.map(item => {
+      const content = `<span class="finder-kind">${item.kind}</span><span class="finder-copy"><strong>${esc(item.title)}</strong><small>${esc(item.note)}</small></span><span aria-hidden="true">↗</span>`;
+      if (item.type === 'life') return `<a href="#life/${esc(item.id)}">${content}</a>`;
+      if (item.type === 'downloads') return `<a href="#downloads">${content}</a>`;
+      return `<button type="button" data-action="${item.type}" data-id="${esc(item.id)}">${content}</button>`;
+    });
+    target.innerHTML = `<p class="finder-count" role="status">${matches.length ? `找到 ${matches.length} 条结果` : '没有找到相关内容，试试更短的关键词。'}</p>
+      <div class="finder-matches">${results.join('')}</div>`;
+  }
+
+  function openOutcomeResult(id) {
+    const record = outcomeRecords().find(item => item.id === id);
+    if (!record) return;
+    openDialog('学生去向', `<h2 id="dialog-title">${esc(record.studentName)}的公开去向</h2>
+      <div class="finder-outcome">${outcomeListRecord(record)}</div>
+      <a class="text-button" data-outcome-nav href="#outcomes">查看学生去向 ↗</a>`, 'outcome');
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !dialog.open && !reviewImageDialog?.open && state.data) {
+      event.preventDefault();
+      openGuideSearch();
+      return;
+    }
+    if (state.dialogType !== 'finder') return;
+    const input = $('#guide-query');
+    const rows = $$('#finder-body a, #finder-body button');
+    if (event.target === input && event.key === 'Enter' && input.value.trim()) {
+      event.preventDefault();
+      rows[0]?.click();
+    } else if (['ArrowDown','ArrowUp'].includes(event.key) && (event.target === input || rows.includes(event.target))) {
+      event.preventDefault();
+      const index = rows.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1);
+      (rows[index] || input).focus();
+    }
+  });
+
+
   function renderMusic() {
     if (window.NAUMusic?.mount) window.NAUMusic.mount(app, state.data.musicPlaylist);
     else app.innerHTML = emptyState('音乐栏目暂未载入', '请联网刷新页面后再试；其他指南内容仍可阅读。');
@@ -1298,7 +1490,10 @@
     $$('[data-nav]').forEach(link => link.dataset.nav === state.view ? link.setAttribute('aria-current','page') : link.removeAttribute('aria-current'));
     if (!keepMusic) ({mentors:renderMentors,outcomes:renderOutcomes,life:renderLife,posts:renderPosts,downloads:renderDownloads,music:renderMusic})[state.view]();
     document.title = `${{mentors:'导师导览',outcomes:'学生去向',life:'学习生活',posts:'原帖索引',downloads:'资料下载',music:'音乐小憩'}[state.view]} · 雨诺的南审手记`;
-    if (scroll) requestAnimationFrame(() => app.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}));
+    if (scroll) {
+      const target = state.view === 'life' && id ? $('#current-chapter') : app;
+      requestAnimationFrame(() => target.scrollIntoView({behavior:'instant', block:'start'}));
+    }
     emit('page_view', {chapter:state.view==='life'?state.chapter:undefined});
   }
 
@@ -1311,7 +1506,7 @@
       main?.scrollIntoView({behavior:'auto',block:'start'});
       return;
     }
-    if (currentLink?.closest('.life-photo-chapters') || currentLink?.hasAttribute?.('data-outcome-nav')) closeDialog();
+    if (currentLink?.closest('.guide-finder') || currentLink?.closest('.life-photo-chapters') || currentLink?.hasAttribute?.('data-outcome-nav')) closeDialog();
     if(currentLink && currentLink.getAttribute('href') === location.hash && /^#(?:mentors|outcomes|life|posts|downloads|music)(?:\/.*)?$/.test(location.hash)){
       event.preventDefault();
       route(true);
@@ -1320,6 +1515,8 @@
     if (action) {
       const id = action.dataset.id;
       switch(action.dataset.action) {
+        case 'guide-search': openGuideSearch(); break;
+        case 'search-outcome': openOutcomeResult(id); break;
         case 'short-letter': if (!dialog.open) action.focus({preventScroll:true}); openShortLetter(); break;
         case 'quiet-letter': openQuietLetter(); break;
         case 'letter-code': openLetterCode(); break;
@@ -1353,10 +1550,16 @@
         case 'review-image-mode': if (reviewImageDialog?.open && ['fit','original'].includes(action.dataset.mode)) { reviewImageState.mode = action.dataset.mode; renderReviewImage('review-image-mode'); } break;
         case 'save': toggleSaved(id); break;
         case 'guide': openGuide(action.dataset.section); break;
-        case 'direction': state.direction=id; $$('[data-action="direction"]').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.id===id))); {const note=$('.direction-note');if(note){note.hidden=!id;note.textContent=id?`${id} · ${directionName(id)}；交叉归类不等同招生分组。`:'';}} renderMentorResults(); emit('direction_filter',{id}); break;
+        case 'direction': selectDirection(id); break;
         case 'mentor-scope': state.mentorScope=id==='all'?'all':'useful';renderMentorResults();break;
         case 'saved-only': state.savedOnly=!state.savedOnly;action.setAttribute('aria-pressed',String(state.savedOnly));renderMentorResults();break;
-        case 'reset-mentors': state.query='';state.direction='';state.savedOnly=false;state.reviewCoverage='';state.mentorScope='all';renderMentors();break;
+        case 'reset-mentors':
+          state.query = state.direction = state.reviewCoverage = '';
+          state.savedOnly = false;
+          if (action.id !== 'clear-mentor-filters') state.mentorScope = 'all';
+          renderMentors();
+          $('#mentor-search')?.focus({preventScroll:true});
+          break;
         case 'reset-outcomes': state.outcomeQuery='';state.outcomeDegree='';state.outcomeRelationship='';state.outcomeType='';state.outcomeFirm='';renderOutcomes();break;
         case 'reset-posts': state.postQuery='';state.postTopic='';state.postCategory='';state.postLimit=20;renderPosts();break;
         case 'reset-internships': state.internGroup='';state.internCity='';state.internStatus='current';renderLife();break;
@@ -1374,7 +1577,8 @@
       return;
     }
     if(event.target.id==='contact-copy-text'){state.contactEdits[contactEditKey()]=event.target.value;return;}
-    if(event.target.id==='mentor-search'){state.query=event.target.value;renderMentorResults();}
+    if (event.target.id === 'guide-query') renderGuideMatches();
+    else if(event.target.id==='mentor-search'){state.query=event.target.value;renderMentorResults();}
     else if(event.target.id==='outcome-search'){state.outcomeQuery=event.target.value;renderOutcomeResults();}
     else if(event.target.id==='post-search'){state.postQuery=event.target.value;state.postLimit=20;renderPostResults();}
     else return;
@@ -1389,6 +1593,7 @@
       state[{'outcome-degree':'outcomeDegree','outcome-relationship':'outcomeRelationship','outcome-type':'outcomeType','outcome-firm':'outcomeFirm'}[event.target.id]]=event.target.value;
       renderOutcomeResults();
     }
+    else if(event.target.id==='direction-menu') selectDirection(event.target.value);
     else if(event.target.id==='review-coverage'){state.reviewCoverage=event.target.value;renderMentorResults();}
     else if(event.target.id==='contact-mentor'){openContactPreparation(event.target.value);$('#contact-mentor',dialog)?.focus({preventScroll:true});}
     else if(event.target.id==='mobile-chapter')location.hash='life/'+event.target.value;
@@ -1421,9 +1626,10 @@
       if(!Array.isArray(data.mentors)||!Array.isArray(data.lifeChapters)||!Array.isArray(data.socialPosts))throw new Error('资料格式不完整');
       state.data=data;
       window.dispatchEvent(new CustomEvent('nau:data-ready', {detail:{offlineCache:response.headers.get('X-Guide-Offline')==='cached'}}));
+      const registry = Object.entries(data.sourceRegistry || {});
       for(const post of data.socialPosts){
         const codes=array(post.sourceIds).filter(code=>typeof code==='string' && Object.hasOwn(data.sourceRegistry || {},code));
-        for(const [code,entry] of Object.entries(data.sourceRegistry||{})){
+        for(const [code,entry] of registry){
           if(entry.postId===post.id||entry.original_id===post.id||array(entry.sourceIds).includes(post.id)||String(entry.canonicalUrl||entry.url||'').includes('/'+post.id))codes.push(code);
         }
         state.postCodes[post.id]=[...new Set(codes)];
@@ -1432,6 +1638,8 @@
       const counts=[data.mentors.length,data.mentorCards.length,data.lifeChapters.length,publicPosts().length];
       $$('.hero-stats strong').forEach((s,i)=>s.textContent=counts[i]);
       if (Array.isArray(data.officialEvidence)) $('.panel-footnote').innerHTML = `<span class="mini-cross" aria-hidden="true">+</span>另有 ${data.officialEvidence.length} 条官方资料 · 分开核验`;
+      const searchTrigger = $('.guide-search-trigger');
+      if (searchTrigger) searchTrigger.disabled = false;
       route(false);
     } catch(error) {
       const offlineMissing=error.missingOfflineData || navigator.onLine===false;

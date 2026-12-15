@@ -28,7 +28,17 @@ async function app(hash) {
   const window={location,matchMedia:()=>({matches:false}),addEventListener:(name,fn)=>windowHandlers.set(name,fn),dispatchEvent(){},scrollTo(){},scrollY:0};
   vm.runInNewContext(script,{document,window,location,navigator:{},URL,console,CSS:{escape:x=>x},CustomEvent:class{},Event:class{},fetch:async()=>({ok:true,json:async()=>structuredClone(dataset),headers:{get:()=>null}}),localStorage:{getItem:()=>null,setItem(){}},requestAnimationFrame:fn=>fn(),setTimeout:()=>1,clearTimeout(){}});
   for(let i=0;i<12;i++)await Promise.resolve();
-  return {get,location,document,scrolls,skip(){
+  return {get,location,document,scrolls,search(query){
+    if (!get('#detail-dialog').open) {
+      handlers.get('keydown')({key:'k',ctrlKey:true,preventDefault(){}});
+    }
+    const input=get('#guide-query');
+    input.parentElement=get('.search-field');
+    input.id='guide-query';
+    input.value=query;
+    handlers.get('input')({target:input});
+    return get('#finder-body').innerHTML;
+  },skip(){
     let prevented=false;
     const link={classList:{contains:name=>name==='skip-link'},closest:()=>null,getAttribute:name=>name==='href'?'#main':null};
     handlers.get('click')({target:{closest:selector=>selector==='a[href]'?link:null},preventDefault(){prevented=true;}});
@@ -36,6 +46,32 @@ async function app(hash) {
     return prevented;
   }};
 }
+
+test('guide search prioritizes exact mentor aliases and source IDs across sections',async()=>{
+  const a=await app('#downloads');
+  assert.match(a.search('ＹｂＹ'),/class="finder-matches"><button [^>]*data-action="mentor" data-id="mentor-14"/);
+  assert.equal(a.document.activeElement,a.get('#guide-query'));
+  assert.ok(a.search('x01').includes('class="finder-matches"><button type="button" data-action="post" data-id="'+dataset.sourceRegistry.X01.postId+'"'));
+  assert.equal(a.location.hash,'#downloads');
+});
+
+test('guide search links directly to chapters, outcomes and downloadable references',async()=>{
+  const a=await app('#mentors');
+  assert.match(a.search('宿舍 用品'),/href="#life\/life-03"/);
+  assert.match(a.search('安永'),/data-action="search-outcome"/);
+  assert.match(a.search('原帖与官方证据索引'),/href="#downloads"/);
+  assert.match(a.search(''),/class="finder-jumps"/);
+});
+
+test('guide search omits screened posts and handles empty results as plain text',async()=>{
+  const a=await app('#life');
+  const hidden=dataset.socialPosts.find(p=>p.screenedOnly || p.category==='仅筛选记录');
+  assert.ok(hidden);
+  assert.ok(!a.search(hidden.id).includes('data-action="post" data-id="'+hidden.id+'"'));
+  const html=a.search('<img src=x onerror=alert(1)>');
+  assert.match(html,/没有找到/);
+  assert.doesNotMatch(html,/<img/);
+});
 
 for(const [route,heading] of [['#posts','建议的背后，是这些原始来源'],['#life/life-09','南审生活指南']]) {
   test('skip to content preserves current guide route '+route,async()=>{
