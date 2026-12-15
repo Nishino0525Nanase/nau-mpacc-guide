@@ -19,7 +19,10 @@ if [[ ! -s "$ANDROID_AVD_HOME/nau-smoke.ini" ]]; then
   exit 1
 fi
 if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
-"$SDK/emulator/emulator" -avd nau-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > android/artifacts/smoke/emulator.log 2>&1 &
+# Use software GLES without host Vulkan on headless runners. A host renderer crash
+# would otherwise look like a guide loading timeout during the first WebView frame.
+"$ADB" start-server
+"$SDK/emulator/emulator" -avd nau-smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -feature -Vulkan -camera-back none -camera-front none > android/artifacts/smoke/emulator.log 2>&1 &
 EMULATOR_PID=$!
 cleanup() {
   local exit_status=$?
@@ -114,6 +117,10 @@ SWIPE_START=$((SCREEN_HEIGHT * 78 / 100))
 SWIPE_END=$((SCREEN_HEIGHT * 45 / 100))
 
 dump_ui() {
+  if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    echo 'FAIL: Android emulator process exited before UI verification. Check emulator.log.' > android/artifacts/smoke/result.txt
+    exit 1
+  fi
   local remaining command_limit
   # A failed dump must not reuse a previous frame and accidentally pass.
   rm -f android/artifacts/smoke/ui.xml
