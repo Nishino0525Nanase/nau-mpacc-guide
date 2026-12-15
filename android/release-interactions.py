@@ -304,12 +304,26 @@ class Session:
 
         for tab, title, marker, stage in (
             ("学习生活", "南审生活指南", "实习资源", "life"),
-            ("原帖索引", "原帖与访谈", "全部主题", "posts"),
+            ("原帖索引", "原帖与访谈", "内容主题", "posts"),
             ("资料下载", item["title"], "下载Word文件", "downloads"),
         ):
             tap(self.last.find(tab, exact=True) or self.wait(tab, lambda s: s.find(tab, exact=True)))
             self.wait(title, lambda s: s.offline() and s.find(title) and s.find(marker))
             self.proof(stage)
+            if stage == "posts":
+                # Android exposes the collapsed select by its label. Its options
+                # are accessible in a separate picker after a real tap.
+                selector = self.wait("populated posts and topic selector", lambda s:
+                    s.find("采用类别") and s.find("找到", "条来源") and next((
+                        box for n, box in s.app if n.get("resource-id") == "post-topic"
+                        and n.get("clickable") == "true"), None))
+                tap(selector)
+                option = self.wait("all topics option", lambda s: next((
+                    box for n, box in s.nodes if text(n) == "全部主题"), None))
+                self.proof("all-topics")
+                tap(option)
+                self.wait("all posts restored", lambda s: s.offline()
+                          and s.find(title) and s.find("找到", "条来源") and not s.find("全部主题"))
 
         target = "/sdcard/Download/" + filename
         if filename in shell("ls", "-1", "/sdcard/Download").splitlines():
