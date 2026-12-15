@@ -4,6 +4,8 @@
 Run from the repo root after setting the same offline proxy as smoke-test.sh:
     python3 android/release-interactions.py core
     python3 android/release-interactions.py extra
+    python3 android/release-interactions.py contacts
+    python3 android/release-interactions.py documents
 
 Each run starts a fresh activity. No WebView debugging, APK changes or pm clear.
 """
@@ -97,6 +99,7 @@ class Session:
     def __init__(self, mode):
         self.mode = mode
         self.launcher_errors = 0
+        self.starts = 0
         self.remote = f"/sdcard/nau-release-{os.getpid()}.xml"
         self.last = None
         self.size = tuple(map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1]))
@@ -133,6 +136,8 @@ class Session:
         deadline = time.monotonic() + timeout
         swipes = 0
         while time.monotonic() < deadline:
+            if os.getenv("EMU_PID"):
+                os.kill(int(os.environ["EMU_PID"]), 0)
             time.sleep(.65)
             try:
                 screen = self.dump()
@@ -150,13 +155,14 @@ class Session:
         raise RuntimeError(f"Timed out waiting for {stage}")
 
     def start(self):
+        self.starts += 1
         if shell("settings", "get", "global", "http_proxy") != "127.0.0.1:1":
             raise RuntimeError("Expected the blocked emulator proxy 127.0.0.1:1 before startup")
         shell("am", "force-stop", APP)
         print(shell("am", "start", "-W", "-n", APP + "/.MainActivity", timeout=60), flush=True)
         self.wait("automatic fallback and dynamic directory",
                   lambda s: s.offline() and s.find("导师速查") and s.find("列表视图"), timeout=150)
-        self.proof("offline")
+        self.proof(f"offline-{self.starts}")
 
     def core(self):
         # Both the mentor name in the card header and the labelled action open the same detail.
@@ -231,6 +237,110 @@ class Session:
                 f"student outcomes and global DBR search for {FIRST}.")
 
 
+    def contacts(self):
+        """Run after Session.start() on the disposable, proxy-blocked emulator."""
+        tap(self.last.find("更多选项"))
+        tap(self.wait("About menu item", lambda s: s.find("关于1.0.7测试版")))
+        close = self.wait("native About dialog", lambda s: s.find("雨诺的南审手记1.0.7")
+                          and s.find("联系清单保存在本机") and s.find("知道了"))
+        self.proof("about")
+        tap(close)
+
+        add = f"将{FIRST}加入联系清单"
+        remove = f"从联系清单移除{FIRST}"
+
+        def card(s, saved):
+            if not s.offline() or s.find("关闭详情") or s.find("知道了"):
+                return None
+            if saved and not s.find("优先联系"):
+                return None
+            return s.find(remove if saved else add, body=True)
+
+        def restart():
+            # Let onPause finish copying the checklist before a cold process restart.
+            shell("input", "keyevent", "KEYCODE_HOME")
+            self.wait("activity paused", lambda s: not s.app and any(
+                "launcher" in n.get("package", "").lower() for n, _ in s.nodes))
+            self.start()
+
+        tap(self.wait("unsaved first mentor", lambda s: card(s, False), scroll=1))
+        self.wait("contact added", lambda s: card(s, True))
+        self.proof("saved")
+        restart()
+        self.wait("saved after restart", lambda s: card(s, True), scroll=1)
+        self.proof("saved-restarted")
+
+        # A blocked request may fall back before the next UI dump. The open detail
+        # must disappear on reload, so a missed Online tap cannot pass this check.
+        tap(self.wait("saved mentor", lambda s: s.find(FIRST, exact=True, body=True)
+                      or s.find("评价与资料", FIRST, body=True), scroll=1))
+        online = self.wait("detail before retry", lambda s: s.find("关闭详情")
+                           and s.find("导师资料") and s.find(remove) and s.find("打开最新在线指南"))
+        self.proof("before-online-retry")
+        if shell("settings", "get", "global", "http_proxy") != "127.0.0.1:1":
+            raise RuntimeError("Offline proxy changed before retry")
+        tap(online)
+        self.wait("automatic return to bundled directory", lambda s: s.offline()
+                  and not s.find("关闭详情") and s.find("导师速查") and s.find("列表视图"), timeout=120)
+        target = self.wait("contact retained after fallback", lambda s: card(s, True), scroll=1)
+        self.proof("retry-fallback")
+        tap(target)
+        self.wait("contact removed", lambda s: card(s, False) and not s.find(remove))
+        self.proof("removed")
+        restart()
+        self.wait("removal retained", lambda s: card(s, False) and not s.find(remove), scroll=1)
+        self.proof("removed-restarted")
+        return (f"About 1.0.7 opened and closed. {FIRST} stayed saved across restart and "
+                "blocked Online retry. Removal persisted after a second restart.")
+
+
+    def documents(self):
+        """Exercise the offline reader and Android's Create Document flow."""
+        data = json.loads(Path("dist/data/site-data.json").read_bytes())
+        item = data["downloads"][0]
+        filename = "mentor-guide.docx"
+        if item["filename"] != filename or not re.fullmatch("[a-f0-9]{64}", item["sha256"]):
+            raise RuntimeError("Unexpected first document or missing SHA-256")
+
+        for tab, title, marker, stage in (
+            ("学习生活", "南审生活指南", "实习资源", "life"),
+            ("原帖索引", "原帖与访谈", "全部主题", "posts"),
+            ("资料下载", item["title"], "下载Word文件", "downloads"),
+        ):
+            tap(self.last.find(tab, exact=True) or self.wait(tab, lambda s: s.find(tab, exact=True)))
+            self.wait(title, lambda s: s.offline() and s.find(title) and s.find(marker))
+            self.proof(stage)
+
+        target = "/sdcard/Download/" + filename
+        if filename in shell("ls", "-1", "/sdcard/Download").splitlines():
+            raise RuntimeError("The target already exists on this emulator")
+        tap(self.wait("first Word link", lambda s: s.find("下载Word文件", body=True), scroll=1))
+
+        def save_button(s):
+            picker = [(n, box) for n, box in s.nodes if n.get("package", "").endswith(".documentsui")]
+            if not any(n.get("class") == "android.widget.EditText" and
+                       n.get("text") in (filename, Path(filename).stem) for n, _ in picker):
+                return None
+            return next((box for n, box in picker if n.get("enabled") == "true"
+                         and n.get("clickable") == "true" and
+                         (n.get("resource-id", "").endswith("/save") or
+                          n.get("text", "").lower() in ("save", "保存"))), None)
+
+        button = self.wait("system Save dialog for " + filename, save_button, timeout=65)
+        self.proof("system-save")
+        tap(button)
+        self.wait("return to downloads", lambda s: s.offline() and s.find(item["title"]))
+        self.proof("returned")
+        # Writing happens asynchronously after the system picker closes.
+        for _ in range(20):
+            digest = shell(f"if [ -f {target} ]; then sha256sum {target}; fi")
+            if digest and digest.split()[0] == item["sha256"]:
+                (OUT / "documents-sha256.txt").write_text(digest + "\n")
+                return f"Life, posts and downloads opened offline. Saved and SHA-256 verified {target}."
+            time.sleep(.5)
+        raise RuntimeError(f"Expected {item['sha256']} for {target}, got {digest or 'no file'}")
+
+
 def run(mode):
     OUT.mkdir(parents=True, exist_ok=True)
     result = OUT / f"{mode}-result.txt"
@@ -239,11 +349,15 @@ def run(mode):
     try:
         session = Session(mode)
         session.start()
-        summary = session.core() if mode == "core" else session.extra()
+        summary = {"core": session.core, "extra": session.extra, "contacts": session.contacts,
+                   "documents": session.documents}[mode]()
     except Exception as error:
         result.write_text(f"FAIL: {error}\n")
         if session:
-            session.proof("failure")
+            try:
+                session.proof("failure")
+            except (subprocess.SubprocessError, RuntimeError):
+                print("Could not record failure screen")
         raise
     finally:
         if session:
@@ -254,5 +368,5 @@ def run(mode):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["core", "extra"], nargs="?", default="core")
+    parser.add_argument("mode", choices=["core", "extra", "contacts", "documents"], nargs="?", default="core")
     run(parser.parse_args().mode)

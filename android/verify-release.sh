@@ -28,20 +28,25 @@ for apk in "$prior" "$current"; do
 done
 echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd --name guide --package "$image" --device pixel_6 --force
 sudo chown "$(id -u)" /dev/kvm
+# Render with Mesa's software OpenGL in a local virtual display.
+sed -i -E 's/^hw.lcd.width *=.*/hw.lcd.width=720/;s/^hw.lcd.height *=.*/hw.lcd.height=1600/;s/^hw.lcd.density *=.*/hw.lcd.density=280/' "$ANDROID_AVD_HOME/guide.avd/config.ini"
+export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe DISPLAY=:98
+Xvfb "$DISPLAY" -screen 0 1024x768x24 -nolisten tcp > "$tmp/display.log" 2>&1 &
+display=$!
 adb start-server
 "$tmp/emulator/emulator" -avd guide -accel on -no-window -no-boot-anim -no-snapshot -no-audio \
-  -gpu swiftshader_indirect -feature -Vulkan -camera-back none -camera-front none \
-  -cores 2 -memory 3072 > "$tmp/emulator.log" 2>&1 &
+  -gpu host -feature -Vulkan -camera-back none -camera-front none \
+  -cores 2 -memory 3584 > "$tmp/emulator.log" 2>&1 &
 emu=$!
 cleanup() {
   status=$?
   set +e
   if ((status)); then
-    grep -Ei 'emulator version|FATAL|^ERROR|^PANIC|boot completed|renderer|failed to initialize' "$tmp/emulator.log" | head -50 > "$out/emulator-diagnostic.txt"
+    grep -Ei 'emulator version|FATAL|^ERROR|^PANIC|boot completed|renderer|failed to initialize|opengl|segmentation|crash|address space' "$tmp/emulator.log" | head -50 > "$out/emulator-diagnostic.txt"
     timeout 8s adb logcat -d -b crash -t 50 > "$out/crash.txt"
   fi
   timeout 6s adb emu kill >/dev/null 2>&1
-  kill "$emu" 2>/dev/null
+  kill "$emu" "$display" 2>/dev/null
   exit "$status"
 }
 trap cleanup EXIT
@@ -60,7 +65,8 @@ for key in window_animation_scale transition_animation_scale animator_duration_s
 done
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true
-adb shell wm density 400
+adb shell wm density 280
+adb shell wm size > "$out/resolution.txt"
 # No requests from the app to the live guide or its analytics collector.
 adb shell svc wifi disable
 adb shell svc data disable
@@ -80,5 +86,14 @@ version 6
 timeout 60s adb install -r "$current"
 version 7
 echo 'PASS: 1.0.6 installed, in-place upgrade to 1.0.7' | tee "$out/upgrade.txt"
-python3 -u android/release-interactions.py core
-python3 -u android/release-interactions.py extra
+adb logcat -c
+adb logcat -b crash -v brief > "$out/android-crash-buffer.txt" 2>&1 &
+export EMU_PID="$emu"
+status=0
+for group in core extra contacts documents; do
+  kill -0 "$emu"
+  echo "::group::Release interaction checks ($group)"
+  timeout 320s python3 -u android/release-interactions.py "$group" || status=1
+  echo "::endgroup::"
+done
+exit "$status"
